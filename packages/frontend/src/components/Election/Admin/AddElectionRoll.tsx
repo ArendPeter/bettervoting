@@ -16,6 +16,7 @@ import { pricingConfig } from '@equal-vote/star-vote-shared/config';
 import { PrimaryButton, SecondaryButton } from "~/components/styles";
 import useConfirm from '../../ConfirmationDialogProvider';
 import { findRollConflicts, uploadRollsBatched, RollInput } from './rollUploadUtils';
+import { Prototype1569AddVotersNotes, usePrototype1569 } from './prototype1569PayAtFinalize';
 
 
 const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, onUploadingChange?: (uploading: boolean) => void }) => {
@@ -33,6 +34,7 @@ const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, 
     const [progress, setProgress] = useState<{ uploaded: number, total: number } | null>(null)
     const inputRef = useRef(null)
     const confirm = useConfirm();
+    const proto = usePrototype1569();
 
     useEffect(() => { onUploadingChange?.(busy) }, [busy])
 
@@ -88,10 +90,12 @@ const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, 
             }
 
             // Drafts have no limit on adding voters: payment happens at Finalize
-            const voterLimit = entitlements?.voter_limit;
+            // PROTOTYPE #1569: limit includes simulated payments; over it → itemized confirmation, before any upload
+            const voterLimit = proto?.entitlements.voter_limit ?? entitlements?.voter_limit;
             const requestedVoterCount = existing.electionRoll.length + uploadCount;
             if (election.state !== 'draft' && election.settings.voter_access == 'closed'
                 && voterLimit !== undefined && requestedVoterCount > voterLimit) {
+                if (proto) return proto.requestCheckout({ from: 'voters', itemization: proto.itemizationFor(uploadCount, requestedVoterCount) })
                 onPaymentRequired(`This election is limited to ${voterLimit} voters, and this upload would bring it to ${requestedVoterCount}.`)
                 return
             }
@@ -251,6 +255,7 @@ const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, 
                     <Typography align='center' gutterBottom variant="h6" component="h6">
                         Enter voter data
                     </Typography>
+                    {proto && <Prototype1569AddVotersNotes />}
 
                     <Typography align='center' component="p">
                         Enter your voter roll data in the field below.<br/>{`(1 ${emailListOnly ? "email" : "voter"} per row, no spaces)`}

@@ -16,6 +16,7 @@ import { PrimaryButton, SecondaryButton } from "~/components/styles";
 import ElectionAuthForm from "~/components/ElectionForm/Details/ElectionAuthForm";
 import useConfirm from "~/components/ConfirmationDialogProvider";
 import { AdminPageNavigation } from '../Sidebar';
+import { Prototype1569VotersLink } from "./prototype1569PayAtFinalize";
 import HeadToHeadChart from "../../../components/Election/Results/components/HeadToHeadChart";
 
 const ViewElectionRolls = () => {
@@ -27,7 +28,8 @@ const ViewElectionRolls = () => {
         if(election.settings.voter_access == 'closed')  fetchRolls()
     }, [])
     const [inspectingVoter, setInspectingVoter] = useState(false)
-    const [addRollPage, setAddRollPage] = useState(false)
+    // PROTOTYPE #1569: coming back from paying for an upload reopens Add Voters
+    const [addRollPage, setAddRollPage] = useState(new URLSearchParams(window.location.search).has('payment_received'))
     const [uploadingRolls, setUploadingRolls] = useState(false)
     // refetch on close since an upload may have partially succeeded
     const closeAddRoll = () => { setAddRollPage(false); fetchRolls(); }
@@ -163,6 +165,7 @@ const ViewElectionRolls = () => {
                 </RadioGroup>
             </Box>}
 
+            <Prototype1569VotersLink />
             {/* Turnout so far. Skipped until there's a voter list, since there's no turnout to chart yet */}
             {electionRollData.length > 0 &&
                 <HeadToHeadChart

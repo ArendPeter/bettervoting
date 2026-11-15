@@ -10,8 +10,9 @@ import useElection from '~/components/ElectionContextProvider';
 import TemporaryAccessWarning from '../TemporaryAccessWarning';
 import ElectionSettings from './ElectionSettings';
 import PublishAndShare from './PublishAndShare';
+import { Prototype1569FakeStripe, Prototype1569PaymentReturn, Prototype1569Provider } from './prototype1569PayAtFinalize';
 
-const AdminPage = ({title, children}) => {
+const AdminPage = ({title, children}: {title: string, children: React.ReactNode}) => {
     const {election} = useElection();
     return <Box sx={{ width: '100%', maxWidth: 800, margin: 'auto', display: "flex", justifyContent: "flex-start", alignItems: "flex-start", flexDirection: "column", gap: 4 }}>
         <Box sx={{ml: 0, mr: 'auto'}}>
@@ -27,6 +28,7 @@ const Admin = () => {
     const { id } = useParams();
     return (
         <Container>
+            <Prototype1569Provider>
             <Routes>
                 <Route path='/' element={<AdminPage title='Admin Home'><AdminHome key={id}/></AdminPage>}/>
                 <Route path='/build_ballot' element={<AdminPage title='Build Ballot'><Races/></AdminPage>}/>
@@ -35,7 +37,11 @@ const Admin = () => {
                 <Route path='/writeins/:raceId' element={<WriteInApproval />} />
                 <Route path='/settings' element={<AdminPage title='Settings'><ElectionSettings/></AdminPage>} />
                 <Route path='/publish' element={<AdminPage title='Publish & Share'><PublishAndShare/></AdminPage>} />
+                {/* PROTOTYPE #1569: stub for Stripe's hosted page, and the return-from-Stripe page */}
+                <Route path='/prototype_stripe' element={<Prototype1569FakeStripe />} />
+                <Route path='/payment_return' element={<Prototype1569PaymentReturn />} />
             </Routes>
+            </Prototype1569Provider>
         </Container>
     )
 }

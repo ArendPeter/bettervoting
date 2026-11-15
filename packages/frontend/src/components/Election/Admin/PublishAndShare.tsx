@@ -12,6 +12,7 @@ import useElection from '../../ElectionContextProvider';
 import useAuthSession from '../../AuthSessionContextProvider';
 import { AdminPageNavigation } from '../Sidebar';
 import useOptimisticToggle from '~/hooks/useOptimisticToggle';
+import { PROTOTYPE_1569, Prototype1569CostSection, usePrototype1569Finalize } from './prototype1569PayAtFinalize';
 
 export default function PublishAndShare() {
     const authSession = useAuthSession()
@@ -33,6 +34,7 @@ export default function PublishAndShare() {
 
     const confirm = useConfirm()
     const emailConfirm = useConfirm()
+    const proto = usePrototype1569Finalize()
 
     const hasPermission = (requiredPermission: string) => {
         return (permissions && permissions.includes(requiredPermission))
@@ -45,6 +47,8 @@ export default function PublishAndShare() {
     </Box>
 
     const finalizeElection = async () => {
+        // PROTOTYPE #1569: when something is owed, the itemized confirmation replaces the plain confirm
+        if (proto.owed) return proto.checkout();
         const confirmed = await confirm(t('admin_home.finalize_confirm'));
         if (!confirmed) return;
         try {
@@ -82,7 +86,8 @@ export default function PublishAndShare() {
                 </Typography>
             }
         </Grid>
-        {overVoterLimit &&
+        <Prototype1569CostSection />
+        {!PROTOTYPE_1569 && overVoterLimit &&
             // Stop-gap until the itemized cost section replaces it
             <Grid size={12} sx={{ p: 1, pt: 2, pb: 0 }}>
                 <Typography align='center' variant="body1" sx={{ color: 'error.main', pl: 2 }}>
@@ -98,7 +103,7 @@ export default function PublishAndShare() {
                 sx={{mt: 2}}
             >
                 <Typography align='center' variant="h4" sx={{ fontWeight: 'bold' }}>
-                   {t('admin_home.finalize_button')}
+                   {proto.finalizeLabel ?? t('admin_home.finalize_button')}
                 </Typography>
             </PrimaryButton>
         </Grid>

@@ -26,6 +26,7 @@ interface ConfirmData {
     cancel?: string
     submit?: string
     dismissable?: boolean
+    content?: React.ReactNode // PROTOTYPE #1569 variant B: extra content under the message
 }
 
 type confirmContext = (data: ConfirmData) => Promise<boolean | null>
@@ -33,7 +34,7 @@ type confirmContext = (data: ConfirmData) => Promise<boolean | null>
 const ConfirmDialog = createContext<confirmContext>(null);
 
 export function ConfirmDialogProvider({ children }:  { children: React.ReactNode }) {
-    const [state, setState] = useState({ isOpen: false, title: '', message: '', submit: null, cancel: null, dismissable: false });
+    const [state, setState] = useState<{ isOpen: boolean, title: string, message: string, submit: string | null, cancel: string | null, dismissable: boolean, content?: React.ReactNode }>({ isOpen: false, title: '', message: '', submit: null, cancel: null, dismissable: false });
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const fn = useRef((choice: boolean | null) => {  });
 
@@ -74,6 +75,7 @@ export function ConfirmDialogProvider({ children }:  { children: React.ReactNode
                 </DialogTitle>
                 <DialogContent>
                     <DialogContentText>{state.message}</DialogContentText>
+                    {state.content}
                 </DialogContent>
                 <DialogActions>
                     <SecondaryButton
