@@ -95,19 +95,17 @@ function SectionB({ itemization: it, title, inDialog }: SectionProps) {
                 {it.lines.map(l => <TableRow key={l.entitlement_type}>
                     <TableCell>
                         {productFor(l).name}
-                        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{change(it, l)}</Typography>
+                        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                            {change(it, l)} · {money(l.unit_amount)} per {l.unit_entitlement}
+                        </Typography>
                     </TableCell>
                     <TableCell align='right'>{l.quantity} × {money(l.unit_amount)}</TableCell>
                     <TableCell align='right'>{money(lineTotal(l))}</TableCell>
                 </TableRow>)}
                 <TableRow sx={{ '& td': { borderBottom: 0 } }}>
-                    <TableCell colSpan={2}><b>Total*</b></TableCell>
+                    {/* No disclaimer here: Stripe's checkout page shows it (custom_text.after_submit) */}
+                    <TableCell colSpan={2}><b>Total</b></TableCell>
                     <TableCell align='right'><b>{money(it.total)}</b></TableCell>
-                </TableRow>
-                <TableRow sx={{ '& td': { borderBottom: 0 } }}>
-                    <TableCell colSpan={3} sx={{ pt: 0 }}>
-                        <Typography variant='caption' color='text.secondary'>* {PAYMENT_DISCLAIMER}</Typography>
-                    </TableCell>
                 </TableRow>
             </TableBody>
         </Table>
