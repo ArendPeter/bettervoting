@@ -208,11 +208,10 @@ function CheckoutDialog({ req, onClose }: { req: CheckoutRequest; onClose: (ok: 
     const V = variantComponents[p.variant];
     return <Dialog open fullWidth maxWidth={req.from === 'voters' ? 'sm' : 'xs'} onClose={() => onClose(false)}>
         {req.from === 'finalize' ? <>
-            {/* They've already seen the table above the button: just the warning and the amount */}
+            {/* They've already seen the table above the button: just the warning; the amount is on the button */}
             <DialogTitle>Finalize {term}</DialogTitle>
             <DialogContent>
-                <Typography sx={{ mb: 2 }}>{t('admin_home.finalize_confirm.message')}</Typography>
-                <Typography>Finalizing costs <b>{money(it.total)}</b>. Your {term.toLowerCase()} is finalized once payment is confirmed.</Typography>
+                <Typography>{t('admin_home.finalize_confirm.message')}</Typography>
             </DialogContent>
         </> : <>
             {/* First time they see the cost, so show the table */}
