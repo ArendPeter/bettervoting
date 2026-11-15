@@ -2,9 +2,12 @@
 // prototype/1569-pay-at-finalize branch and must never merge.
 //
 // Question: how should the pay-at-finalize UI look and behave?
-// Plan: three structurally different variants of the itemized cost component + its Finalize
-// confirmation, switchable with ?variant=A|B|C on the real admin pages (Publish & Share,
-// Manage Voters). Checkout is stubbed: "Proceed to Stripe" goes to a fake Stripe page, and the
+// Round 1 picked the receipt table and its own dialog (not useConfirm). Round 2: four takes on the
+// table, switchable with ?variant=A|B|C|D on the real admin pages (Publish & Share, Manage
+// Voters). Free → a one-line "no cost" note and today's finalize confirm. Owed → the table above
+// Finalize, and a short dialog (no table) with "Proceed to payment". An over-limit upload after
+// finalize → a dialog that does show the table, since it's the first time the user sees it.
+// Checkout is stubbed: "Proceed to payment" goes to a fake Stripe page, and the
 // return page fakes the wait for the webhook's entitlement grant. Nothing calls the real
 // checkout or finalize endpoints.
 //
@@ -12,7 +15,8 @@
 // sessionStorage so it survives sidebar navigation, which drops ?variant=.
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Box, Button, CircularProgress, FormControlLabel, Link, Paper, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Link, Paper, Switch, TextField, Typography } from '@mui/material';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import { ElectionEntitlements } from '@equal-vote/star-vote-shared/domain_model/Entitlement';
 import { CartLineItem, itemize, PAYMENT_DISCLAIMER, productCatalog } from '@equal-vote/star-vote-shared/domain_model/ProductCatalog';
 import { pricingConfig } from '@equal-vote/star-vote-shared/config';
@@ -41,6 +45,9 @@ export interface Itemization {
     lines: CartLineItem[];
     total: number;
 }
+
+// "Poll" or "Election", following the election's term_type
+export const termOf = (settings: { term_type?: string }) => settings.term_type === 'poll' ? 'Poll' : 'Election';
 
 export interface CheckoutRequest {
     from: 'finalize' | 'voters';
@@ -73,7 +80,6 @@ export const usePrototype1569 = () => useContext(Ctx);
 export function Prototype1569Provider({ children }: { children: ReactNode }) {
     const { election, entitlements: realEntitlements } = useElection();
     const navigate = useNavigate();
-    const confirm = useConfirm();
     const [searchParams] = useSearchParams();
     const [state, setState] = useState<ProtoState>(() => {
         try { return { ...DEFAULT_STATE, ...JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '{}') }; }
@@ -107,13 +113,9 @@ export function Prototype1569Provider({ children }: { children: ReactNode }) {
     };
 
     const [pending, setPending] = useState<{ req: CheckoutRequest; resolve: (ok: boolean) => void } | null>(null);
-    const V = variantComponents[state.variant];
 
     const requestCheckout = async (req: CheckoutRequest) => {
-        // Variant B extends useConfirm; A and C render their own dialog
-        const ok = V.confirmWithUseConfirm
-            ? !!(await confirm(V.confirmWithUseConfirm(req)))
-            : await new Promise<boolean>(resolve => setPending({ req, resolve }));
+        const ok = await new Promise<boolean>(resolve => setPending({ req, resolve }));
         setPending(null);
         if (!ok) return;
         // Real build: POST /Election/:id/CheckoutSession with req.itemization.lines, then window.location = url
@@ -126,7 +128,7 @@ export function Prototype1569Provider({ children }: { children: ReactNode }) {
     const value: ProtoCtx = { ...state, set, entitlements, realRollCount, refreshRoll: fetchRolls, itemizationFor, requestCheckout };
     return <Ctx.Provider value={value}>
         {children}
-        {pending && V.Dialog && <V.Dialog req={pending.req} onClose={ok => pending.resolve(ok)} />}
+        {pending && <CheckoutDialog req={pending.req} onClose={ok => pending.resolve(ok)} />}
         {PROTOTYPE_1569 && <>
             <PrototypeSwitcher variants={Object.entries(VARIANTS).map(([key, label]) => ({ key, label }))} current={state.variant} />
             <ScenarioPanel />
@@ -182,9 +184,50 @@ export function Prototype1569CostSection() {
     }, [location.hash]);
     if (election.settings.voter_access !== 'closed') return null; // open elections have no roll to price
     const V = variantComponents[p.variant];
+    const it = p.itemizationFor();
+    const covered = it.entitlements.voter_limit > pricingConfig.FREE_TIER_LIMIT ? 'your voter limit' : 'the free tier';
     return <Box id='finalize-cost' sx={{ maxWidth: 800, mt: 2, scrollMarginTop: 80 }}>
-        <V.Section itemization={p.itemizationFor()} />
+        {it.total === 0
+            ? <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                <CheckCircleOutlineIcon color='success' fontSize='small' />
+                <Typography variant='body1'>No cost to finalize: your {it.rollCount} voters are covered by {covered}.</Typography>
+            </Box>
+            : <V.Section itemization={it} title={`Cost to Finalize ${termOf(election.settings)}`} />}
     </Box>;
+}
+
+// ---------- the two payment dialogs (shared by every variant) ----------
+
+function CheckoutDialog({ req, onClose }: { req: CheckoutRequest; onClose: (ok: boolean) => void }) {
+    const p = usePrototype1569();
+    const { election, t } = useElection();
+    const it = req.itemization;
+    const term = termOf(election.settings);
+    const V = variantComponents[p.variant];
+    return <Dialog open fullWidth maxWidth={req.from === 'voters' ? 'sm' : 'xs'} onClose={() => onClose(false)}>
+        {req.from === 'finalize' ? <>
+            {/* They've already seen the table above the button: just the warning and the amount */}
+            <DialogTitle>Finalize {term}</DialogTitle>
+            <DialogContent>
+                <Typography sx={{ mb: 2 }}>{t('admin_home.finalize_confirm.message')}</Typography>
+                <Typography>Finalizing costs <b>{money(it.total)}</b>. Your {term.toLowerCase()} is finalized once payment is confirmed.</Typography>
+            </DialogContent>
+        </> : <>
+            {/* First time they see the cost, so show the table */}
+            <DialogTitle>Adding {it.uploadCount} voters needs a higher voter limit</DialogTitle>
+            <DialogContent>
+                <Typography sx={{ mb: 2 }}>
+                    This would bring your list to {it.rollCount} voters, over your limit of {it.entitlements.voter_limit}.
+                    Your voters won&apos;t be added yet: after paying, you&apos;ll come back here to re-submit your list.
+                </Typography>
+                <V.Section itemization={it} title='' inDialog />
+            </DialogContent>
+        </>}
+        <DialogActions>
+            <SecondaryButton fullWidth={false} onClick={() => onClose(false)}>Cancel</SecondaryButton>
+            <PrimaryButton fullWidth={false} onClick={() => onClose(true)}>Proceed to payment ({money(it.total)})</PrimaryButton>
+        </DialogActions>
+    </Dialog>;
 }
 
 // Finalize click: free → today's flow; owed → the variant's itemized confirmation
@@ -193,7 +236,6 @@ export function usePrototype1569Finalize() {
     const it = p?.itemizationFor();
     return {
         owed: !!it && it.total > 0,
-        finalizeLabel: it ? variantComponents[p.variant].finalizeLabel?.(it) : undefined,
         checkout: () => p.requestCheckout({ from: 'finalize', itemization: it }),
     };
 }
@@ -210,18 +252,29 @@ export function Prototype1569VotersLink() {
     </Typography>;
 }
 
-// ---------- Add Voters: >5,000 copy and the "re-submit" banner after paying ----------
+// ---------- Add Voters: tier copy at the bottom, "re-submit" banner at the top after paying ----------
+
+export function Prototype1569PaymentReceivedBanner() {
+    const [searchParams] = useSearchParams();
+    if (!searchParams.get('payment_received')) return null;
+    return <Alert severity='success' sx={{ mb: 2 }}>Payment received. Please re-submit your list.</Alert>;
+}
 
 export function Prototype1569AddVotersNotes() {
-    const [searchParams] = useSearchParams();
-    return <>
-        {searchParams.get('payment_received') && <Alert severity='success' sx={{ mb: 2 }}>
-            Payment received. Please re-submit your list.
-        </Alert>}
-        <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>
-            Contact us at <Link href='mailto:elections@equal.vote'>elections@equal.vote</Link> for elections over 5,000 voters.
+    const { election } = useElection();
+    const { FREE_TIER_LIMIT, BLOCK_SIZE, PRICE_PER_BLOCK_CENTS } = pricingConfig;
+    return <Box sx={{ mt: 2, mb: 1 }}>
+        <Typography variant='body2' color='text.secondary' align='center'>
+            The first {FREE_TIER_LIMIT} voters are covered by the free tier, and additional voters are charged
+            at {money(PRICE_PER_BLOCK_CENTS)} per {BLOCK_SIZE} voters.
+            {election.state === 'draft' && <> View your ongoing quote under{' '}
+                <Link component={RouterLink} to={`/${election.election_id}/admin/publish#finalize-cost`}>Publish &amp; Share</Link>.</>}
         </Typography>
-    </>;
+        <Typography variant='body2' color='text.secondary' align='center' sx={{ mt: 1 }}>
+            For elections above 10,000 voters we also recommend reaching out to{' '}
+            <Link href='mailto:elections@equal.vote'>elections@equal.vote</Link> so our team is aware.
+        </Typography>
+    </Box>;
 }
 
 // ---------- fake Stripe (stub for the hosted Checkout page) ----------

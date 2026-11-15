@@ -103,7 +103,7 @@ export default function PublishAndShare() {
                 sx={{mt: 2}}
             >
                 <Typography align='center' variant="h4" sx={{ fontWeight: 'bold' }}>
-                   {proto.finalizeLabel ?? t('admin_home.finalize_button')}
+                   {t('admin_home.finalize_button')}
                 </Typography>
             </PrimaryButton>
         </Grid>

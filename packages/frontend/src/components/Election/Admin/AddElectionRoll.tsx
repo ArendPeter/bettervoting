@@ -12,11 +12,10 @@ import { useGetRolls } from "../../../hooks/useAPI";
 import useElection from "../../ElectionContextProvider";
 import useSnackbar from "../../SnackbarContext";
 import useFeatureFlags from "../../FeatureFlagContextProvider";
-import { pricingConfig } from '@equal-vote/star-vote-shared/config';
 import { PrimaryButton, SecondaryButton } from "~/components/styles";
 import useConfirm from '../../ConfirmationDialogProvider';
 import { findRollConflicts, uploadRollsBatched, RollInput } from './rollUploadUtils';
-import { Prototype1569AddVotersNotes, usePrototype1569 } from './prototype1569PayAtFinalize';
+import { Prototype1569AddVotersNotes, Prototype1569PaymentReceivedBanner, usePrototype1569 } from './prototype1569PayAtFinalize';
 
 
 const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, onUploadingChange?: (uploading: boolean) => void }) => {
@@ -255,21 +254,13 @@ const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, 
                     <Typography align='center' gutterBottom variant="h6" component="h6">
                         Enter voter data
                     </Typography>
-                    {proto && <Prototype1569AddVotersNotes />}
+                    {proto && <Prototype1569PaymentReceivedBanner />}
 
                     <Typography align='center' component="p">
                         Enter your voter roll data in the field below.<br/>{`(1 ${emailListOnly ? "email" : "voter"} per row, no spaces)`}
                     </Typography>
 
-                    { election.settings.voter_access == 'closed' && entitlements &&
-                        <Typography align='center' component="p">
-                        { entitlements.voter_limit !== pricingConfig.FREE_TIER_LIMIT ?
-                            `* Your election is approved for ${entitlements.voter_limit} voters`
-                        :
-                            `* Free tier elections are limited to ${entitlements.voter_limit} voters, email us at elections@equal.vote for an override`
-                        }
-                        </Typography>
-                    }
+                    {/* PROTOTYPE #1569: tier copy moved to the bottom of the form */}
 
                     <Grid sx={{ p: 1 }}>
                         <FormGroup row>
@@ -379,6 +370,7 @@ const AddElectionRoll = ({ onClose, onUploadingChange }: { onClose: () => void, 
                         </Typography>
                     </Grid>}
                 </Grid>
+                {proto && <Prototype1569AddVotersNotes />}
             </Container >
 
         </form >
