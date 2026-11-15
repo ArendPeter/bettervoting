@@ -14,7 +14,7 @@ import { Box, Table, TableBody, TableCell, TableHead, TableRow, Tooltip, Typogra
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { PAYMENT_DISCLAIMER } from '@equal-vote/star-vote-shared/domain_model/ProductCatalog';
 import { pricingConfig } from '@equal-vote/star-vote-shared/config';
-import { Itemization, lineTotal, money, productFor } from './prototype1569PayAtFinalize';
+import { fmt, Itemization, lineTotal, money, productFor } from './prototype1569PayAtFinalize';
 
 const { FREE_TIER_LIMIT } = pricingConfig;
 
@@ -29,9 +29,11 @@ const Frame = ({ inDialog, children }: { inDialog?: boolean; children: React.Rea
     <Box sx={inDialog ? {} : { border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>{children}</Box>;
 
 const alreadyPaid = (it: Itemization) => it.entitlements.voter_limit - FREE_TIER_LIMIT;
+// "From 100 to 25,700": the item name already says what changes. (The catalog's describeChange
+// stays as is for Stripe's checkout summary.)
 const change = (it: Itemization, l: Itemization['lines'][number]) => {
     const from = it.entitlements[l.entitlement_type];
-    return productFor(l).describeChange(from, from + l.quantity * l.unit_entitlement);
+    return `From ${fmt(from)} to ${fmt(from + l.quantity * l.unit_entitlement)}`;
 };
 
 // ======================= A: baseline =======================
@@ -39,26 +41,26 @@ const change = (it: Itemization, l: Itemization['lines'][number]) => {
 function SectionA({ itemization: it, title, inDialog }: SectionProps) {
     return <Frame inDialog={inDialog}>
         {!inDialog && <Typography variant='h6'>{title}</Typography>}
-        <Typography variant='body2' color='text.secondary'>{it.rollCount} voters on your list</Typography>
+        <Typography variant='body2' color='text.secondary'>{fmt(it.rollCount)} voters on your list</Typography>
         <Table size='small'>
             <TableHead><TableRow>
                 <TableCell>Item</TableCell><TableCell align='right'>Quantity</TableCell><TableCell align='right'>Amount</TableCell>
             </TableRow></TableHead>
             <TableBody>
                 <TableRow>
-                    <TableCell>Free tier (first {FREE_TIER_LIMIT} voters)</TableCell><TableCell /><TableCell align='right'>Free</TableCell>
+                    <TableCell>Free tier (first {fmt(FREE_TIER_LIMIT)} voters)</TableCell><TableCell /><TableCell align='right'>Free</TableCell>
                 </TableRow>
                 {alreadyPaid(it) > 0 && <TableRow>
-                    <TableCell>Already paid ({alreadyPaid(it)} voters)</TableCell><TableCell /><TableCell align='right'>Paid</TableCell>
+                    <TableCell>Already paid ({fmt(alreadyPaid(it))} voters)</TableCell><TableCell /><TableCell align='right'>Paid</TableCell>
                 </TableRow>}
                 {it.lines.map(l => <TableRow key={l.entitlement_type}>
                     <TableCell>
                         {productFor(l).name}
                         <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
-                            {change(it, l)} · {money(l.unit_amount)} per {l.unit_entitlement}
+                            {change(it, l)} · {money(l.unit_amount)} per {fmt(l.unit_entitlement)}
                         </Typography>
                     </TableCell>
-                    <TableCell align='right'>{l.quantity}</TableCell>
+                    <TableCell align='right'>{fmt(l.quantity)}</TableCell>
                     <TableCell align='right'>{money(lineTotal(l))}</TableCell>
                 </TableRow>)}
                 <TableRow>
@@ -79,7 +81,7 @@ function SectionB({ itemization: it, title, inDialog }: SectionProps) {
     return <Frame inDialog={inDialog}>
         <Box sx={{ display: 'flex', justifyContent: inDialog ? 'flex-end' : 'space-between', alignItems: 'baseline', mb: 1 }}>
             {!inDialog && <Typography variant='h6'>{title}</Typography>}
-            <Typography variant='body2' color='text.secondary'>Based on <b>{it.rollCount}</b> voters</Typography>
+            <Typography variant='body2' color='text.secondary'>Based on <b>{fmt(it.rollCount)}</b> voters</Typography>
         </Box>
         <Table size='small'>
             <TableHead><TableRow>
@@ -87,19 +89,19 @@ function SectionB({ itemization: it, title, inDialog }: SectionProps) {
             </TableRow></TableHead>
             <TableBody>
                 <TableRow>
-                    <TableCell>Free tier (first {FREE_TIER_LIMIT} voters)</TableCell><TableCell /><TableCell align='right'>Free</TableCell>
+                    <TableCell>Free tier (first {fmt(FREE_TIER_LIMIT)} voters)</TableCell><TableCell /><TableCell align='right'>Free</TableCell>
                 </TableRow>
                 {alreadyPaid(it) > 0 && <TableRow>
-                    <TableCell>Already paid ({alreadyPaid(it)} voters)</TableCell><TableCell /><TableCell align='right'>Paid</TableCell>
+                    <TableCell>Already paid ({fmt(alreadyPaid(it))} voters)</TableCell><TableCell /><TableCell align='right'>Paid</TableCell>
                 </TableRow>}
                 {it.lines.map(l => <TableRow key={l.entitlement_type}>
                     <TableCell>
                         {productFor(l).name}
                         <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
-                            {change(it, l)} · {money(l.unit_amount)} per {l.unit_entitlement}
+                            {change(it, l)} · {money(l.unit_amount)} per {fmt(l.unit_entitlement)}
                         </Typography>
                     </TableCell>
-                    <TableCell align='right'>{l.quantity} × {money(l.unit_amount)}</TableCell>
+                    <TableCell align='right'>{fmt(l.quantity)} × {money(l.unit_amount)}</TableCell>
                     <TableCell align='right'>{money(lineTotal(l))}</TableCell>
                 </TableRow>)}
                 <TableRow sx={{ '& td': { borderBottom: 0 } }}>
@@ -126,19 +128,19 @@ function SectionC({ itemization: it, title, inDialog }: SectionProps) {
             </TableRow></TableHead>
             <TableBody>
                 <TableRow sx={contextRow}>
-                    <TableCell>Voters on your list</TableCell><TableCell align='right'>{it.rollCount}</TableCell><TableCell />
+                    <TableCell>Voters on your list</TableCell><TableCell align='right'>{fmt(it.rollCount)}</TableCell><TableCell />
                 </TableRow>
                 <TableRow sx={contextRow}>
-                    <TableCell>Free tier</TableCell><TableCell align='right'>−{FREE_TIER_LIMIT}</TableCell><TableCell align='right'>Free</TableCell>
+                    <TableCell>Free tier</TableCell><TableCell align='right'>−{fmt(FREE_TIER_LIMIT)}</TableCell><TableCell align='right'>Free</TableCell>
                 </TableRow>
                 {alreadyPaid(it) > 0 && <TableRow sx={contextRow}>
-                    <TableCell>Already paid</TableCell><TableCell align='right'>−{alreadyPaid(it)}</TableCell><TableCell align='right'>Paid</TableCell>
+                    <TableCell>Already paid</TableCell><TableCell align='right'>−{fmt(alreadyPaid(it))}</TableCell><TableCell align='right'>Paid</TableCell>
                 </TableRow>}
                 {it.lines.map(l => <TableRow key={l.entitlement_type}>
                     <TableCell>
-                        {productFor(l).name} ({money(l.unit_amount)} per {l.unit_entitlement} voters)
+                        {productFor(l).name} ({money(l.unit_amount)} per {fmt(l.unit_entitlement)} voters)
                     </TableCell>
-                    <TableCell align='right'>{l.quantity}</TableCell>
+                    <TableCell align='right'>{fmt(l.quantity)}</TableCell>
                     <TableCell align='right'>{money(lineTotal(l))}</TableCell>
                 </TableRow>)}
                 <TableRow sx={{ '& td': { borderBottom: 0 } }}>
@@ -165,7 +167,7 @@ function SectionD({ itemization: it, title, inDialog }: SectionProps) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, bgcolor: 'action.hover', borderRadius: 1, px: 1.5, py: 0.75, mb: 1.5 }}>
             <InfoOutlinedIcon fontSize='small' color='action' />
             <Typography variant='body2'>
-                Your list has <b>{it.rollCount} voters</b>. Your voter limit is {it.entitlements.voter_limit}.
+                Your list has <b>{fmt(it.rollCount)} voters</b>. Your voter limit is {fmt(it.entitlements.voter_limit)}.
             </Typography>
         </Box>
         <Table size='small' sx={{ '& thead th:first-of-type': { borderTopLeftRadius: 4 }, '& thead th:last-of-type': { borderTopRightRadius: 4 } }}>
@@ -177,18 +179,18 @@ function SectionD({ itemization: it, title, inDialog }: SectionProps) {
             </TableRow></TableHead>
             <TableBody>
                 <TableRow>
-                    <TableCell>Free tier (first {FREE_TIER_LIMIT} voters)</TableCell><TableCell /><TableCell /><TableCell align='right'>Free</TableCell>
+                    <TableCell>Free tier (first {fmt(FREE_TIER_LIMIT)} voters)</TableCell><TableCell /><TableCell /><TableCell align='right'>Free</TableCell>
                 </TableRow>
                 {alreadyPaid(it) > 0 && <TableRow>
-                    <TableCell>Already paid ({alreadyPaid(it)} voters)</TableCell><TableCell /><TableCell /><TableCell align='right'>Paid</TableCell>
+                    <TableCell>Already paid ({fmt(alreadyPaid(it))} voters)</TableCell><TableCell /><TableCell /><TableCell align='right'>Paid</TableCell>
                 </TableRow>}
                 {it.lines.map(l => <TableRow key={l.entitlement_type}>
                     <TableCell>
                         {productFor(l).name}
                         <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{change(it, l)}</Typography>
                     </TableCell>
-                    <TableCell align='right'>{money(l.unit_amount)} / {l.unit_entitlement} voters</TableCell>
-                    <TableCell align='right'>{l.quantity}</TableCell>
+                    <TableCell align='right'>{money(l.unit_amount)} / {fmt(l.unit_entitlement)} voters</TableCell>
+                    <TableCell align='right'>{fmt(l.quantity)}</TableCell>
                     <TableCell align='right'>{money(lineTotal(l))}</TableCell>
                 </TableRow>)}
             </TableBody>

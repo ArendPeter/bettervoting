@@ -31,8 +31,10 @@ export const PROTOTYPE_1569 = process.env.NODE_ENV !== 'production';
 
 // ---------- shared money/itemization helpers (used by every variant) ----------
 
-export const money = (cents: number) =>
-    cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
+// Comma-grouped: fmt(25700) -> "25,700", money(1234500) -> "$12,345"
+export const fmt = (n: number) => n.toLocaleString('en-US');
+export const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US',
+    { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
 export const lineTotal = (l: CartLineItem) => l.quantity * l.unit_amount;
 export const cartTotal = (lines: CartLineItem[]) => lines.reduce((s, l) => s + lineTotal(l), 0);
 export const productFor = (l: CartLineItem) => productCatalog[l.entitlement_type];
@@ -190,7 +192,7 @@ export function Prototype1569CostSection() {
         {it.total === 0
             ? <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                 <CheckCircleOutlineIcon color='success' fontSize='small' />
-                <Typography variant='body1'>No cost to finalize: your {it.rollCount} voters are covered by {covered}.</Typography>
+                <Typography variant='body1'>No cost to finalize: your {fmt(it.rollCount)} voters are covered by {covered}.</Typography>
             </Box>
             : <V.Section itemization={it} title={`Cost to Finalize ${termOf(election.settings)}`} />}
     </Box>;
@@ -214,10 +216,10 @@ function CheckoutDialog({ req, onClose }: { req: CheckoutRequest; onClose: (ok: 
             </DialogContent>
         </> : <>
             {/* First time they see the cost, so show the table */}
-            <DialogTitle>Adding {it.uploadCount} voters needs a higher voter limit</DialogTitle>
+            <DialogTitle>Adding {fmt(it.uploadCount)} voters needs a higher voter limit</DialogTitle>
             <DialogContent>
                 <Typography sx={{ mb: 2 }}>
-                    This would bring your list to {it.rollCount} voters, over your limit of {it.entitlements.voter_limit}.
+                    This would bring your list to {fmt(it.rollCount)} voters, over your limit of {fmt(it.entitlements.voter_limit)}.
                     Your voters won&apos;t be added yet: after paying, you&apos;ll come back here to re-submit your list.
                 </Typography>
                 <V.Section itemization={it} title='' inDialog />
@@ -248,7 +250,7 @@ export function Prototype1569VotersLink() {
     if (election.state !== 'draft' || election.settings.voter_access !== 'closed') return null;
     const n = p.rollOverride ?? p.realRollCount ?? 0;
     return <Typography variant='body2' sx={{ my: 1 }}>
-        {n} voters, <Link component={RouterLink} to={`/${election.election_id}/admin/publish#finalize-cost`}>see the cost of finalizing</Link>
+        {fmt(n)} voters, <Link component={RouterLink} to={`/${election.election_id}/admin/publish#finalize-cost`}>see the cost of finalizing</Link>
     </Typography>;
 }
 
@@ -265,8 +267,8 @@ export function Prototype1569AddVotersNotes() {
     const { FREE_TIER_LIMIT, BLOCK_SIZE, PRICE_PER_BLOCK_CENTS } = pricingConfig;
     return <Box sx={{ mt: 2, mb: 1 }}>
         <Typography variant='body2' color='text.secondary' align='center'>
-            The first {FREE_TIER_LIMIT} voters are covered by the free tier, and additional voters are charged
-            at {money(PRICE_PER_BLOCK_CENTS)} per {BLOCK_SIZE} voters.
+            The first {fmt(FREE_TIER_LIMIT)} voters are covered by the free tier, and additional voters are charged
+            at {money(PRICE_PER_BLOCK_CENTS)} per {fmt(BLOCK_SIZE)} voters.
             {election.state === 'draft' && <> View your ongoing quote under{' '}
                 <Link component={RouterLink} to={`/${election.election_id}/admin/publish#finalize-cost`}>Publish &amp; Share</Link>.</>}
         </Typography>
