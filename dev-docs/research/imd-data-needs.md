@@ -7,7 +7,7 @@ Research for [#1883](https://github.com/Equal-Vote/bettervoting/issues/1883), ch
 - **Assume ballots we share could become public.** IMD's public GitHub repository contains ballot-level files, including 1,916 polls from CIVS, a free polling site much like BetterVoting. We found no statement of what IMD would do with BetterVoting ballots.
 - **IMD can keep data private when the owner requires it.** It withheld one partner's survey data because the partner owns it. So a no-publication agreement looks possible, but we found no sign that one exists with us.
 - **Its work needs little:** one row per ballot with candidates in ranked order, plus candidate and seat counts. It doesn't need ballot IDs, voter details, or (for the CIVS polls) titles and candidate names.
-- **Our "anonymized" export is not ready to publish for private elections.** It includes ballot IDs that open the live ballot page, precincts, and write-in names. Small groups are a risk even without those.
+- **Our "anonymized" export is not ready to publish for private elections.** It includes ballot IDs, precincts (now called voter groups), and write-in names. Small groups are a risk even without those.
 
 **Consent text should say** that anonymized ballots may be shared with researchers and may be published, and that published data can't be reliably taken back. Don't promise "only researchers will see this" unless IMD agrees in writing. For example:
 
@@ -51,7 +51,9 @@ Before release, [CIVS](https://civs1.civs.us/data-releases.html) removes poll ti
 
 ### BetterVoting's export compared
 
-Based on the [API controller](https://github.com/Equal-Vote/bettervoting/blob/ed5a3a2a0068f84ad10217dd2fba08aa36c1dc4d/packages/backend/src/Controllers/Ballot/getAnonymizedBallotsByElectionIDController.ts) and [download component](https://github.com/Equal-Vote/bettervoting/blob/ed5a3a2a0068f84ad10217dd2fba08aa36c1dc4d/packages/frontend/src/components/Election/Results/BallotDataExport.tsx).
+Based on the [API controller](https://github.com/Equal-Vote/bettervoting/blob/4b2d4273/packages/backend/src/Controllers/Ballot/getAnonymizedBallotsByElectionIDController.ts) and [download component](https://github.com/Equal-Vote/bettervoting/blob/4b2d4273/packages/frontend/src/components/Election/Results/BallotDataExport.tsx).
+
+_Correction, 2026-12-24: this section was first written against code from 2026-09-02. It has been rechecked against `main` at `4b2d4273`, which changed the `ballot_id` row._
 
 **Already good (documented):** the API leaves out voter IDs, emails, IP hashes, timestamps and history, and returns ballots in random order.
 
@@ -59,9 +61,9 @@ Based on the [API controller](https://github.com/Equal-Vote/bettervoting/blob/ed
 
 | Field | Risk | Suggested handling |
 |---|---|---|
-| `ballot_id` | High. The emailed receipt [links to the ballot by this ID](https://github.com/Equal-Vote/bettervoting/blob/ed5a3a2a0068f84ad10217dd2fba08aa36c1dc4d/packages/backend/src/Services/Email/EmailTemplates.ts), and the [lookup endpoint](https://github.com/Equal-Vote/bettervoting/blob/ed5a3a2a0068f84ad10217dd2fba08aa36c1dc4d/packages/backend/src/Controllers/Ballot/getBallotByBallotIDController.ts) has no permission check. Anyone holding a receipt can match a voter to a row. | Remove, or replace with a row number |
+| `ballot_id` | Lets anyone who knows a ballot's ID find its row, so it can prove how someone voted. Current code limits this: only election staff can [look up a ballot by ID](https://github.com/Equal-Vote/bettervoting/blob/4b2d4273/packages/backend/src/Controllers/Ballot/getBallotByBallotIDController.ts), and receipts [no longer include the ballot link](https://github.com/Equal-Vote/bettervoting/blob/4b2d4273/packages/backend/src/Services/Email/EmailTemplates.ts). Receipts sent before that change may still contain it. | Remove, or replace with a row number |
 | `election_id` | Links ballots back to the election page, its title and its admin | Replace for private elections |
-| `precinct` | A precinct with few voters can single people out | Remove, or merge small ones |
+| `precinct` (`voter_group` in the CSV) | A precinct with few voters can single people out | Remove, or merge small ones |
 | `write_in_name` | Free text up to 100 characters. It could name the voter or a private person, or be a deliberate marker. It is in the API and JSON; the CSV has no write-in columns. The name is also embedded in the write-in's `candidate_id`. | Replace both with a generic label |
 | JSON `Election` object | The full election record: title, description, `owner_id`, any admin IDs and `claim_key_hash`. Only `auth_key` is hidden, and only from non-editors. | Never share as is; list allowed fields |
 | All votes on one row | In multi-race elections, an unusual combination can identify a ballot | Split by race |
