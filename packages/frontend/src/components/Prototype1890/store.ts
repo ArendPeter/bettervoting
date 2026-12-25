@@ -12,6 +12,8 @@ const LOGOS = {
     chess: svg(780, 70, '<text x="0" y="50" font-size="44" fill="#111">NORTHSIDE CHESS LEAGUE</text>'),
     party: svg(260, 120, '<rect width="260" height="120" fill="#fff"/><path d="M40 20l10 26h28L56 62l8 28-24-17-24 17 8-28L2 46h28z" fill="#c8322b"/><text x="92" y="56" font-size="27" fill="#c8322b">Forward</text><text x="92" y="88" font-size="27" fill="#1d3f72">Lakeshore</text>'),
     white: svg(300, 90, '<text x="150" y="58" font-size="40" fill="#ffffff" text-anchor="middle">lumen lab</text>'),
+    harbor: svg(320, 70, '<path d="M8 50q16-16 32 0t32 0" stroke="#0b7285" stroke-width="8" fill="none"/><path d="M40 8v30M24 24h32" stroke="#0b7285" stroke-width="7"/><text x="90" y="46" font-size="27" fill="#0b7285">Harbor Relief</text>'),
+    teachers: svg(180, 120, '<rect width="180" height="120" rx="8" fill="#b3541e"/><text x="90" y="52" font-size="30" fill="#fff" text-anchor="middle">METRO</text><text x="90" y="88" font-size="19" fill="#ffe0b0" text-anchor="middle">Teachers Guild</text>'),
     school: svg(200, 200, '<circle cx="100" cy="100" r="92" fill="none" stroke="#8a1f3d" stroke-width="10"/><text x="100" y="95" font-size="30" fill="#8a1f3d" text-anchor="middle">Alder</text><text x="100" y="128" font-size="22" fill="#8a1f3d" text-anchor="middle">College</text>'),
 };
 const photo = (bg: string, skin: string, hair: string) => svg(120, 120, `<rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="44" r="27" fill="${hair}"/><circle cx="60" cy="52" r="21" fill="${skin}"/><path d="M16 120c0-32 20-42 44-42s44 10 44 42z" fill="${hair}"/>`);
@@ -69,6 +71,9 @@ const seed = (): State => ({
         { id: 'pq3', kind: 'quote', replyId: 'p3', by: E, days: 44, published: { text: 'Every group on campus could see itself in the results.', name: 'Jordan Ellis', title: 'Student Senate President', org: 'Alder College Student Government', logo: LOGOS.school, photo: photo('#d9e6d2', '#6b4630', '#141414') } },
         { id: 'pq4', kind: 'quote', by: 'Staff: Robin', days: 20, published: { text: 'I ran a vote for movie night and now my friends want to use it for everything.', name: 'Alex' } },
         { id: 'pq5', kind: 'quote', by: 'Staff: Robin', days: 18, published: { text: 'The clearest election results page I have seen.', name: 'Dana Fox', title: 'Civic tech blogger', sourceUrl: 'https://example.com' } },
+        { id: 'pq6', kind: 'quote', replyId: 'p5', by: E, days: 33, published: { text: 'We finally had a committee election where people talked about ideas instead of who could win.', name: 'Kit Marlowe', title: 'Organizer', org: 'Eastgate Tenants Association', photo: photo('#dcd3ea', '#d9a27c', '#5a3a22') } },
+        { id: 'pq7', kind: 'quote', by: 'Staff: Robin', days: 15, published: { text: 'Three offices, two time zones, one link. Everyone voted.', name: 'Sofia Lindqvist', title: 'Director', org: 'Harbor Relief', logo: LOGOS.harbor, photo: photo('#cfe6e6', '#f0c9a8', '#c9a14a') } },
+        { id: 'pq8', kind: 'quote', by: 'Staff: Robin', days: 12, published: { text: 'We compared four tools. This was the only one where our members understood both the ballot and the results.', name: 'Omar Haddad', title: 'Elections Coordinator', org: 'Metro Teachers Guild', logo: LOGOS.teachers, photo: photo('#f2e2b8', '#a8714a', '#222') } },
         { id: 'pe1', kind: 'election', replyId: 'p2', by: E, days: 55, published: { electionTitle: 'Endorsement Vote', voters: 1204, methods: 'STAR', research: true } },
         { id: 'd1', kind: 'quote', by: E, days: 30, denied: true, pending: { text: 'Buy cheap watches at my site', name: 'Best Deals' } },
     ],

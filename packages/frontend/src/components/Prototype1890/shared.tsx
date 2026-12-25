@@ -8,13 +8,13 @@ import { actions, Fields, Item, Reply, SECTORS, statusOf, isWaiting, useStore } 
 
 export const useVariant = () => useSearchParams()[0].get('variant') ?? 'A';
 
-export const Switcher = ({ names }: { names: Record<string, string> }) => {
+export const Switcher = ({ names, extra }: { names: Record<string, string>; extra?: React.ReactNode }) => {
     const [params, setParams] = useSearchParams();
     const { pathname } = useLocation();
     const waiting = useStore().items.filter(isWaiting).length;
     const keys = Object.keys(names);
     const current = params.get('variant') ?? 'A';
-    const go = (d: number) => setParams({ variant: keys[(keys.indexOf(current) + d + keys.length) % keys.length] }, { replace: true });
+    const go = (d: number) => { params.set('variant', keys[(keys.indexOf(current) + d + keys.length) % keys.length]); setParams(params, { replace: true }); };
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.target as HTMLElement).closest?.('input,textarea,[contenteditable],[role=combobox],[role=tab]')) return;
@@ -30,6 +30,7 @@ export const Switcher = ({ names }: { names: Record<string, string> }) => {
         <IconButton aria-label='Previous variant' size='small' sx={{ color: '#fff' }} onClick={() => go(-1)}><ArrowBackIcon fontSize='small' /></IconButton>
         <Typography component='span' sx={{ fontSize: 14, minWidth: 170, textAlign: 'center' }}><b>{current}</b> ({names[current]})</Typography>
         <IconButton aria-label='Next variant' size='small' sx={{ color: '#fff' }} onClick={() => go(1)}><ArrowForwardIcon fontSize='small' /></IconButton>
+        {extra}
         <Typography component='span' sx={{ fontSize: 13, color: '#bbb' }}>{waiting} waiting</Typography>
         <Button size='small' sx={{ color: '#bbb', textTransform: 'none' }} onClick={actions.reset}>Reset data</Button>
     </Paper>;
