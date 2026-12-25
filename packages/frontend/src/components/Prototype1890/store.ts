@@ -1,0 +1,113 @@
+// PROTOTYPE for issue #1890. Throwaway: in-memory only, all people and organizations are made up.
+import { useSyncExternalStore } from 'react';
+
+const svg = (w: number, h: number, body: string) =>
+    `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Verdana,sans-serif" font-weight="bold">${body}</svg>`)}`;
+
+// Deliberately awkward shapes: wide, tall, square, JPEG-style white box, and white-on-transparent
+const LOGOS = {
+    coop: svg(320, 90, '<circle cx="45" cy="45" r="36" fill="#3f7d3a"/><path d="M45 70V30M45 45l-16-14M45 45l16-14" stroke="#fff" stroke-width="6"/><text x="95" y="42" font-size="26" fill="#3f7d3a">Cedar Valley</text><text x="95" y="72" font-size="22" fill="#666">Food Co-op</text>'),
+    union: svg(140, 200, '<path d="M10 10h120v110l-60 70-60-70z" fill="#1d3f72"/><text x="70" y="75" font-size="34" fill="#fff" text-anchor="middle">TWA</text><text x="70" y="110" font-size="18" fill="#f3c13a" text-anchor="middle">LOCAL 88</text>'),
+    oss: svg(200, 200, '<rect width="200" height="200" rx="36" fill="#6a3fb5"/><path d="M60 60l-30 40 30 40M140 60l30 40-30 40M115 50L85 150" stroke="#fff" stroke-width="14" fill="none"/>'),
+    chess: svg(780, 70, '<text x="0" y="50" font-size="44" fill="#111">NORTHSIDE CHESS LEAGUE</text>'),
+    party: svg(260, 120, '<rect width="260" height="120" fill="#fff"/><path d="M40 20l10 26h28L56 62l8 28-24-17-24 17 8-28L2 46h28z" fill="#c8322b"/><text x="92" y="56" font-size="27" fill="#c8322b">Forward</text><text x="92" y="88" font-size="27" fill="#1d3f72">Lakeshore</text>'),
+    white: svg(300, 90, '<text x="150" y="58" font-size="40" fill="#ffffff" text-anchor="middle">lumen lab</text>'),
+    school: svg(200, 200, '<circle cx="100" cy="100" r="92" fill="none" stroke="#8a1f3d" stroke-width="10"/><text x="100" y="95" font-size="30" fill="#8a1f3d" text-anchor="middle">Alder</text><text x="100" y="128" font-size="22" fill="#8a1f3d" text-anchor="middle">College</text>'),
+};
+const photo = (bg: string, skin: string, hair: string) => svg(120, 120, `<rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="44" r="27" fill="${hair}"/><circle cx="60" cy="52" r="21" fill="${skin}"/><path d="M16 120c0-32 20-42 44-42s44 10 44 42z" fill="${hair}"/>`);
+
+export const SECTORS = ['Political', 'Government', 'Union', 'Nonprofit', 'Education', 'Club or community', 'Open source and tech', 'Business', 'Friends and family'];
+
+export type Kind = 'quote' | 'logo' | 'election';
+export type Fields = {
+    text?: string; name?: string; title?: string; org?: string; photo?: string; logo?: string; sourceUrl?: string;
+    electionTitle?: string; voters?: number; methods?: string; research?: boolean;
+};
+// `published` is the latest approved version. `pending` is a newer version waiting for approval. Both can exist.
+export type Item = { id: string; kind: Kind; replyId?: string; published?: Fields; pending?: Fields; denied?: boolean; original?: string; by: string; days: number };
+export type Reply = { id: string; email: string; answer: 'yes' | 'no'; election: string; voters: number; methods: string; ended: string; org?: string; sector?: string; caseStudy?: boolean; feedback?: string; days: number; duplicateOf?: string; read?: boolean };
+type State = { items: Item[]; replies: Reply[] };
+
+const E = 'Email link';
+const seed = (): State => ({
+    replies: [
+        { id: 'r1', email: 'maya@cedarvalley.example', answer: 'yes', election: 'Board of Directors 2026', voters: 412, methods: 'STAR-PR', ended: 'Dec 12', org: 'Cedar Valley Food Co-op', caseStudy: true, days: 9 },
+        { id: 'r2', email: 'devon@twa88.example', answer: 'yes', election: 'Shop Steward Election', voters: 168, methods: 'STAR', ended: 'Dec 15', org: 'Transit Workers Local 88', caseStudy: true, feedback: 'Members on older phones had trouble finding the submit button.', days: 6 },
+        { id: 'r3', email: 'jules@mail.example', answer: 'yes', election: 'Where should we go in July??', voters: 11, methods: 'STAR', ended: 'Dec 17', days: 5 },
+        { id: 'r4', email: 'treasurer@cedarvalley.example', answer: 'yes', election: 'Bylaw changes', voters: 230, methods: 'Approval', ended: 'Dec 18', org: 'Cedar Valley Co-op', days: 4, duplicateOf: 'Cedar Valley Food Co-op' },
+        { id: 'r5', email: 'sam@hoa.example', answer: 'no', election: 'HOA President', voters: 54, methods: 'Ranked Robin', ended: 'Dec 19', feedback: 'It worked well, but our board would rather not be named anywhere.', days: 3 },
+        { id: 'r6', email: 'priya@quillkit.example', answer: 'yes', election: 'Steering Committee', voters: 77, methods: 'STAR, Approval', ended: 'Dec 20', org: 'QuillKit', sector: 'Open source and tech', days: 1 },
+        { id: 'p1', email: 'li@northsidechess.example', answer: 'yes', election: 'Club Officers', voters: 39, methods: 'STAR', ended: 'Oct 4', org: 'Northside Chess League', sector: 'Club or community', days: 70, read: true },
+        { id: 'p2', email: 'info@forwardlakeshore.example', answer: 'yes', election: 'Endorsement Vote', voters: 1204, methods: 'STAR', ended: 'Oct 22', org: 'Forward Lakeshore', sector: 'Political', caseStudy: true, days: 55, read: true },
+        { id: 'p3', email: 'office@alder.example', answer: 'yes', election: 'Student Senate', voters: 860, methods: 'STAR-PR', ended: 'Nov 2', org: 'Alder College Student Government', sector: 'Education', days: 44, read: true },
+        { id: 'p4', email: 'hey@lumenlab.example', answer: 'yes', election: 'Team name', voters: 24, methods: 'Approval', ended: 'Nov 9', org: 'Lumen Lab', sector: 'Business', days: 39, read: true },
+        { id: 'p5', email: 'kit@tenants.example', answer: 'yes', election: 'Organizing Committee', voters: 95, methods: 'STAR', ended: 'Nov 16', org: 'Eastgate Tenants Association', sector: 'Nonprofit', days: 33, read: true },
+    ],
+    items: [
+        // waiting
+        { id: 'l1', kind: 'logo', replyId: 'r1', by: E, days: 9, pending: { org: 'Cedar Valley Food Co-op', logo: LOGOS.coop } },
+        { id: 'q1', kind: 'quote', replyId: 'r1', by: E, days: 9, pending: { text: 'We used to spend a whole evening counting paper. This year the results were on the screen before the coffee was ready, and nobody argued about them.', name: 'Maya Okafor', title: 'Board Secretary', org: 'Cedar Valley Food Co-op', logo: LOGOS.coop, photo: photo('#e3d4b8', '#8d5a3a', '#2c1c14') } },
+        { id: 'q2', kind: 'quote', replyId: 'r1', by: E, days: 8, pending: { text: 'Easy to use, realy fair.', name: 'Tom', org: 'Cedar Valley Food Co-op', logo: LOGOS.coop } },
+        { id: 'e1', kind: 'election', replyId: 'r1', by: E, days: 9, pending: { electionTitle: 'Board of Directors 2026', voters: 412, methods: 'STAR-PR', research: true } },
+        { id: 'l2', kind: 'logo', replyId: 'r2', by: E, days: 6, pending: { org: 'Transit Workers Local 88', logo: LOGOS.union } },
+        { id: 'q3', kind: 'quote', replyId: 'r2', by: E, days: 6, pending: { text: 'Members could say how they actually felt about each candidate instead of picking the least bad one.', name: 'Devon Reyes', title: 'Recording Secretary', org: 'Transit Workers Local 88', logo: LOGOS.union } },
+        { id: 'e2', kind: 'election', replyId: 'r2', by: E, days: 6, pending: { electionTitle: 'Shop Steward Election', voters: 168, methods: 'STAR', research: false } },
+        { id: 'e3', kind: 'election', replyId: 'r3', by: E, days: 5, pending: { electionTitle: 'Where should we go in July??', voters: 11, methods: 'STAR', research: true } },
+        { id: 'l4', kind: 'logo', replyId: 'r4', by: E, days: 4, pending: { org: 'Cedar Valley Co-op' } },
+        { id: 'e4', kind: 'election', replyId: 'r4', by: E, days: 4, pending: { electionTitle: 'Bylaw changes', voters: 230, methods: 'Approval', research: true } },
+        // an edit to something already public: the old version stays up until this is approved
+        { id: 'l6', kind: 'logo', replyId: 'r6', by: E, days: 1, published: { org: 'QuillKit' }, pending: { org: 'QuillKit Foundation', logo: LOGOS.oss } },
+        { id: 'q6', kind: 'quote', replyId: 'r6', by: E, days: 1, published: { text: 'Our steering committee election took ten minutes to set up.', name: 'Priya N.', org: 'QuillKit' }, pending: { text: 'Our steering committee election took ten minutes to set up, and turnout doubled.', name: 'Priya Nair', title: 'Maintainer', org: 'QuillKit', photo: photo('#cfe0ee', '#b67d55', '#1b1b22') } },
+        // public already
+        { id: 'pl1', kind: 'logo', replyId: 'p1', by: E, days: 70, published: { org: 'Northside Chess League', logo: LOGOS.chess } },
+        { id: 'pl2', kind: 'logo', replyId: 'p2', by: E, days: 55, published: { org: 'Forward Lakeshore', logo: LOGOS.party } },
+        { id: 'pl3', kind: 'logo', replyId: 'p3', by: E, days: 44, published: { org: 'Alder College Student Government', logo: LOGOS.school } },
+        { id: 'pl4', kind: 'logo', replyId: 'p4', by: E, days: 39, published: { org: 'Lumen Lab', logo: LOGOS.white } },
+        { id: 'pl5', kind: 'logo', replyId: 'p5', by: E, days: 33, published: { org: 'Eastgate Tenants Association' } },
+        { id: 'pq1', kind: 'quote', replyId: 'p2', by: E, days: 55, published: { text: 'We had seven people seeking our endorsement. With choose-one voting the similar candidates would have split the room. With STAR we ended the night with one name and a room that stood behind it.', name: 'Harriet Blum', title: 'Endorsements Chair', org: 'Forward Lakeshore', logo: LOGOS.party, photo: photo('#f0cfc9', '#e9bd9c', '#a5512a') } },
+        { id: 'pq2', kind: 'quote', replyId: 'p1', by: E, days: 70, published: { text: 'Simple enough that nobody asked me a single question.', name: 'Li Wen', org: 'Northside Chess League', logo: LOGOS.chess } },
+        { id: 'pq3', kind: 'quote', replyId: 'p3', by: E, days: 44, published: { text: 'Every group on campus could see itself in the results.', name: 'Jordan Ellis', title: 'Student Senate President', org: 'Alder College Student Government', logo: LOGOS.school, photo: photo('#d9e6d2', '#6b4630', '#141414') } },
+        { id: 'pq4', kind: 'quote', by: 'Staff: Robin', days: 20, published: { text: 'I ran a vote for movie night and now my friends want to use it for everything.', name: 'Alex' } },
+        { id: 'pq5', kind: 'quote', by: 'Staff: Robin', days: 18, published: { text: 'The clearest election results page I have seen.', name: 'Dana Fox', title: 'Civic tech blogger', sourceUrl: 'https://example.com' } },
+        { id: 'pe1', kind: 'election', replyId: 'p2', by: E, days: 55, published: { electionTitle: 'Endorsement Vote', voters: 1204, methods: 'STAR', research: true } },
+        { id: 'd1', kind: 'quote', by: E, days: 30, denied: true, pending: { text: 'Buy cheap watches at my site', name: 'Best Deals' } },
+    ],
+});
+
+let state = seed();
+let history: State[] = [];
+const subs = new Set<() => void>();
+const set = (next: State, track = true) => { if (track) history.push(state); state = next; subs.forEach(f => f()); };
+const patch = (id: string, f: (i: Item) => Item) => set({ ...state, items: state.items.map(i => i.id === id ? f(i) : i) });
+
+export const actions = {
+    approve: (ids: string[]) => set({ ...state, items: state.items.map(i => ids.includes(i.id) && i.pending ? { ...i, published: i.pending, pending: undefined, denied: false } : i) }),
+    // Denying hides the item but keeps it, so it can be approved later
+    deny: (id: string) => patch(id, i => ({ ...i, denied: true, pending: i.pending ?? i.published, published: i.pending ? i.published : undefined })),
+    editText: (id: string, text: string) => patch(id, i => ({ ...i, original: i.original ?? i.pending?.text, pending: { ...i.pending, text } })),
+    setSector: (replyId: string, sector: string) => set({ ...state, replies: state.replies.map(r => r.id === replyId ? { ...r, sector } : r) }),
+    markRead: (replyId: string) => set({ ...state, replies: state.replies.map(r => r.id === replyId ? { ...r, read: true } : r) }),
+    undo: () => { const last = history.pop(); if (last) set(last, false); },
+    reset: () => { history = []; set(seed(), false); },
+};
+
+export const useStore = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f); }, () => state);
+export const isWaiting = (i: Item) => !!i.pending && !i.denied;
+export const statusOf = (i: Item) => i.denied ? 'Denied' : i.pending ? (i.published ? 'Edit waiting' : 'New') : 'Public';
+export const KIND_LABEL: Record<Kind, string> = { quote: 'Quote', logo: 'Logo', election: 'Election facts' };
+
+export const downloadCsv = (filename: string, rows: Record<string, unknown>[]) => {
+    const cols = Object.keys(rows[0] ?? { empty: '' });
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([[cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n')], { type: 'text/csv' }));
+    a.download = filename; a.click();
+};
+export const exportsFor = (s: State) => {
+    const pub = s.items.filter(i => i.published && i.kind === 'quote');
+    return [
+        { team: 'Comms', what: 'approved quotes', file: 'comms-quotes.csv', rows: pub.map(i => ({ quote: i.published.text, name: i.published.name, title: i.published.title, organization: i.published.org })) },
+        { team: 'Case studies', what: 'people to contact', file: 'case-studies.csv', rows: s.replies.filter(r => r.caseStudy).map(r => ({ organization: r.org, email: r.email, election: r.election, voters: r.voters, sector: r.sector })) },
+        { team: 'Web design', what: 'quotes with a photo or logo', file: 'web-design.csv', rows: pub.filter(i => i.published.photo || i.published.logo).map(i => ({ quote: i.published.text, name: i.published.name, organization: i.published.org, hasPhoto: !!i.published.photo, hasLogo: !!i.published.logo })) },
+    ];
+};

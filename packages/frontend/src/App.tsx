@@ -24,6 +24,9 @@ import { FEEDBACK_URL } from './components/util'
 import PublicArchive from './components/Elections/PublicArchive'
 import NameMatchingTester from './components/NameMatchingTester'
 import StyleGuide from './components/StyleGuide'
+import PrototypeQuotes from './components/Prototype1890/Quotes'
+import PrototypeLogos from './components/Prototype1890/Logos'
+import PrototypeDashboard from './components/Prototype1890/Dashboard'
 import ScrollToTop from './hooks/scrollToTop'
 
 const App = () => {
@@ -80,6 +83,10 @@ const App = () => {
                 <Route path='/hand-count' element={<Redirect href='/hand_count'/>} /> 
                 <Route path='/handcount' element={<Redirect href='/handcount'/>} /> 
               <Route path='/ties' element={<Redirect href={'https://docs.bettervoting.com/help/ties.html'}/>} />
+              {/* PROTOTYPE for issue #1890, never merge */}
+              <Route path='/prototype/quotes' element={<PrototypeQuotes />} />
+              <Route path='/prototype/logos' element={<PrototypeLogos />} />
+              <Route path='/prototype/dashboard' element={<PrototypeDashboard />} />
               {/*Testing / Internal*/}
               <Route path='/name_match_testing' element={<NameMatchingTester />} />
                 <Route path='/name-match-testing' element={<Redirect href='/name_match_testing'/>} /> 
