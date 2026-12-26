@@ -1,16 +1,14 @@
-// PROTOTYPE for issue #1889. What the staff form needs on top of the user form's sections, shared by all three variants.
+// PROTOTYPE for issue #1889. What the staff form needs on top of the user form's sections. Rejected variants are in this branch's history.
 import { createContext, useContext, useState } from 'react';
 import { Alert, Autocomplete, Box, Button, MenuItem, TextField, Typography } from '@mui/material';
 import { Note, Stack } from '../Prototype1888/parts';
 import { QuoteFields, Title } from '../Prototype1888/VariantD';
-import { blankQuote } from '../Prototype1888/store';
 import { Item, Reply, useStore } from '../Prototype1890/store';
 import { Checked, checkBallotFile, MAX_MB, METHOD_NAMES, SAMPLES } from './ballotFile';
 import { ME, StaffForm, StaffQuote, Target } from './useStaffForm';
 
-// How the dashboard's rows ask for an editor, whichever variant is showing
-export type VariantKey = 'A' | 'B' | 'C';
-export const StaffContext = createContext<{ variant: VariantKey; open: (t: Target) => void; editing: string; setEditing: (key: string) => void; done: (text: string) => void }>(null);
+// How the dashboard's rows open an editor. `editing` is the one that's open
+export const StaffContext = createContext<{ open: (t: Target) => void; editing: string; setEditing: (key: string) => void; done: (text: string) => void }>(null);
 export const useStaff = () => useContext(StaffContext);
 
 const LINK = /^(?:https?:\/\/)?(?:www\.)?(?:bettervoting\.com|localhost(?::\d+)?)\/(?:election\/)?([\w-]+)/i;
@@ -38,6 +36,7 @@ export const History = ({ reply }: { reply?: Reply }) => {
 
 export const QuoteSource = ({ item }: { item: Item }) => item.by === ME || item.by.startsWith('Staff: ') ? <StaffLine by={item.by.replace('Staff: ', '')} days={item.days} what='Added this quote' note={item.note} /> : null;
 
+// One at a time: to add another, staff save this one and choose Add quote again
 export const Quotes = ({ form, linked, heading = true }: { form: StaffForm; linked: boolean; heading?: boolean }) => {
     const edit = (i: number, p: Partial<StaffQuote>) => form.setQuotes(form.quotes.map((q, n) => n === i ? { ...q, ...p } : q));
     return <Stack gap={1.5}>
@@ -48,8 +47,6 @@ export const Quotes = ({ form, linked, heading = true }: { form: StaffForm; link
                 {!linked && <TextField size='small' label='Link to where they said it' value={q.sourceUrl ?? ''} onChange={e => edit(i, { sourceUrl: e.target.value })} />}
             </QuoteFields>
         </Box>)}
-        {/* One at a time: to add another, save this one and choose Add quote again */}
-        {!form.quotes.length && <Button size='small' variant='outlined' sx={{ alignSelf: 'flex-start' }} onClick={() => form.setQuotes([blankQuote])}>Add a quote</Button>}
     </Stack>;
 };
 
@@ -99,27 +96,3 @@ export const ElsewhereFacts = ({ form }: { form: StaffForm }) => {
     </Stack>;
 };
 
-// Paste a link, or type a name. Everything the dashboard already lists can be found by name too
-type Option = { label: string; sub: string; target?: Target };
-export const Lookup = () => {
-    const { open } = useStaff();
-    const { replies } = useStore();
-    const [text, setText] = useState('');
-    const toOption = (r: Reply): Option => ({ label: r.election, sub: r.elsewhere ? 'Run elsewhere, already recorded' : [replies.find(x => x.id === (r.account ?? r.id))?.org ?? r.email, `${r.voters} voters`, r.ended].filter(Boolean).join(' · '), target: { mode: r.elsewhere ? 'elsewhere' : 'election', replyId: r.id } });
-    const id = idFromLink(text);
-    const q = text.trim().toLowerCase();
-    const linked = id && replies.find(r => r.id === id && !r.elsewhere);
-    const options: Option[] = id ? [linked ? toOption(linked) : { label: 'No election has that link', sub: 'Check that you copied all of it.' }] : [
-        ...(q ? replies.filter(r => `${r.election} ${r.org ?? ''} ${r.email}`.toLowerCase().includes(q)).slice(0, 6).map(toOption) : []),
-        { label: q ? `Add “${text.trim()}”` : 'Add an election', sub: 'It was run somewhere other than BetterVoting', target: { mode: 'elsewhere', title: text.trim() || undefined } },
-        { label: 'Add a quote on its own', sub: 'Not tied to any election', target: { mode: 'quote' } },
-    ];
-    return <Box>
-        <Autocomplete<Option, false, false, true> freeSolo openOnFocus value={null} options={options} filterOptions={o => o} getOptionLabel={o => typeof o === 'string' ? o : o.label} getOptionDisabled={o => !o.target} inputValue={text}
-            onInputChange={(_, v, reason) => reason !== 'reset' && setText(v)} onChange={(_, o) => { if (o && typeof o !== 'string' && o.target) { setText(''); open(o.target); } }}
-            renderOption={({ key, ...p }, o) => <li key={`${key}${o.target?.replyId ?? o.sub}`} {...p}><Box><Typography sx={{ fontWeight: 600 }}>{o.label}</Typography><Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{o.sub}</Typography></Box></li>}
-            renderInput={p => <TextField {...p} label="Paste a BetterVoting link, or type an election's name" />} />
-        <Typography sx={{ fontSize: 13, color: '#8a6d00', mt: 0.5 }}>Prototype only, try: bettervoting.com/r1, bettervoting.com/n4, “harbor”, or any new name.</Typography>
-    </Box>;
-};
-export { ME };

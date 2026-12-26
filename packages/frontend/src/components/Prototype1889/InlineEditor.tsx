@@ -1,4 +1,4 @@
-// PROTOTYPE #1889, variant A: no staff form at all. Each part of an expanded organization opens its own small editor where it already sits.
+// PROTOTYPE #1889, the chosen design: no staff form at all. Each part of an expanded organization opens its own small editor where it already sits.
 import { useState } from 'react';
 import { Box, Button, MenuItem, TextField } from '@mui/material';
 import { Reply } from '../Prototype1890/store';

@@ -1,8 +1,7 @@
 // PROTOTYPE for issue #1890. Round 3 of the staff /dashboard.
-// #1889 adds staff entry to it: three variants via ?variant=, in ../Prototype1889. A edits in place, B uses a side panel, C looks the election up first.
+// #1889 adds staff entry to it: each part of a row opens its own editor, from ../Prototype1889. Rejected variants are in this branch's history.
 // Organizations expand in place, with elections beside quotes. Only the newest version of anything counts: if staff haven't published it, nothing is public. Earlier rounds are in git history.
 import { Fragment, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { Alert, Box, Button, Checkbox, Chip, ChipProps, Collapse, FormControlLabel, IconButton, Link, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -12,11 +11,9 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { SwitchSetting } from '../util';
 import { actions, Consent, consentsOf, getState, inDataset, isWaiting, Item, Kind, Reply, useStore } from './store';
-import { History, idFromLink, QuoteSource, StaffContext, useStaff, VariantKey } from '../Prototype1889/parts';
+import { History, idFromLink, QuoteSource, StaffContext, useStaff } from '../Prototype1889/parts';
 import { Target } from '../Prototype1889/useStaffForm';
-import { InlineEditor } from '../Prototype1889/VariantA';
-import { SidePanel } from '../Prototype1889/VariantB';
-import { LookupBar, Workspace } from '../Prototype1889/VariantC';
+import { InlineEditor } from '../Prototype1889/InlineEditor';
 import { Contents, Logo, Page, SectorSelect, Switcher } from './shared';
 
 const LINE = '1px solid #ddd';
@@ -117,15 +114,15 @@ const STATE = {
     archived: ['Archived', 'The owner archived this election.'],
 } as const;
 
-const EditButton = ({ target, id, children }: { target: Target; id: string; children: React.ReactNode }) => {
-    const { variant, open, editing, setEditing } = useStaff();
-    if (variant === 'A' && editing === id) return null;
-    return <Button size='small' sx={{ ml: -0.6 }} onClick={() => variant === 'A' ? setEditing(id) : open(target)}>{children}</Button>;
+const EditButton = ({ id, children }: { id: string; children: React.ReactNode }) => {
+    const { editing, setEditing } = useStaff();
+    if (editing === id) return null;
+    return <Button size='small' sx={{ ml: -0.6 }} onClick={() => setEditing(id)}>{children}</Button>;
 };
 
 const ElectionEntry = ({ r, act }: { r: Reply; act: Act }) => {
     const store = useStore();
-    const { variant, editing } = useStaff();
+    const { editing } = useStaff();
     const consents = consentsOf(store, r);
     const target: Target = { mode: r.elsewhere ? 'elsewhere' : 'election', replyId: r.id };
     return <><Row act={act}>
@@ -142,17 +139,17 @@ const ElectionEntry = ({ r, act }: { r: Reply; act: Act }) => {
         {r.elsewhere && <Typography sx={{ fontSize: 14, mt: 1 }}>{r.file ? `${r.file.name}, ${r.file.ballots} ballots` : 'No ballot file yet'}. {inDataset(store, r) ? 'It is on /dataset.' : "It isn't on /dataset."}</Typography>}
         <History reply={r} />
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 0.5 }}>
-            <EditButton id={r.id} target={target}>{r.elsewhere ? 'Edit election' : 'Edit answers'}</EditButton>
+            <EditButton id={r.id}>{r.elsewhere ? 'Edit election' : 'Edit answers'}</EditButton>
             {r.state !== 'draft' && !r.elsewhere && <Button size='small' startIcon={<ContentCopyIcon />} onClick={() => copyLink(r, act)}>Copy survey link</Button>}
         </Box>
     </Row>
-    {variant === 'A' && editing === r.id && <InlineEditor part='election' target={target} />}
+    {editing === r.id && <InlineEditor part='election' target={target} />}
     {r.feedback && <Alert severity='info' sx={{ mb: 1.5 }} action={unread(r) && <Button size='small' onClick={() => actions.markRead(r.id)}>Mark read</Button>}><b>Private feedback:</b> {r.feedback} {unread(r) && <NewChip hint='Nobody has marked this as read yet.' />}</Alert>}</>;
 };
 
 const Profile = ({ org, act }: { org: Org; act: Act }) => {
     const { first } = org;
-    const { variant, editing } = useStaff();
+    const { editing } = useStaff();
     if (!first) return null;
     const key = `org-${first.id}`;
     const hasLogo = !!org.profile && !!fieldsOf(org.profile).logo;
@@ -165,15 +162,15 @@ const Profile = ({ org, act }: { org: Org; act: Act }) => {
                 <ConsentChip ask='Organization name' state={first.answer === 'none' ? 'unanswered' : first.answer} />
                 {org.profile && !hasLogo && <HintChip variant='outlined' label='No logo' hint="They didn't upload a logo, so /logos shows their name as text." />}
             </Box>
-            {variant === 'A' && <EditButton id={key} target={{ mode: 'election', replyId: first.id }}>Edit organization</EditButton>}
+            <EditButton id={key}>Edit organization</EditButton>
         </Box>
     </Row>
-    {variant === 'A' && editing === key && <InlineEditor part='organization' target={{ mode: 'election', replyId: first.id }} />}</>;
+    {editing === key && <InlineEditor part='organization' target={{ mode: 'election', replyId: first.id }} />}</>;
 };
 
 const SubHead = ({ children }: { children: React.ReactNode }) => <Typography component='h2' sx={{ m: 0, fontSize: 16, fontWeight: 700 }}>{children}</Typography>;
 const Detail = ({ org, act }: { org: Org; act: Act }) => {
-    const { variant, editing } = useStaff();
+    const { editing } = useStaff();
     const newest = org.replies[0];
     const quoteTarget: Target = org.loose ? { mode: 'quote' } : { mode: 'election', replyId: newest?.id, focus: 'quotes' };
     const quoteKey = `quotes-${org.id}`;
@@ -183,8 +180,8 @@ const Detail = ({ org, act }: { org: Org; act: Act }) => {
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: org.loose ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))' }, gap: 4, mt: 1 }}>
         {!org.loose && <Box><SubHead>Elections ({org.replies.length})</SubHead>
             {org.replies.map(r => <Box key={r.id} sx={{ borderTop: LINE, mt: 1 }}><ElectionEntry r={r} act={act} /></Box>)}</Box>}
-        <Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><SubHead>Quotes ({org.quotes.length})</SubHead><EditButton id={quoteKey} target={quoteTarget}>Add quote</EditButton></Box>
-            {variant === 'A' && editing === quoteKey && <InlineEditor part='quotes' target={quoteTarget} elections={org.replies} />}
+        <Box><Box sx={{ display: 'flex', justifyContent: 'space-between' }}><SubHead>Quotes ({org.quotes.length})</SubHead><EditButton id={quoteKey}>Add quote</EditButton></Box>
+            {editing === quoteKey && <InlineEditor part='quotes' target={quoteTarget} elections={org.replies} />}
             {org.quotes.length === 0 && <Typography sx={{ py: 1.5, color: 'text.secondary' }}>No quotes yet.</Typography>}
             {org.quotes.map(q => { const r = org.replies.find(x => x.id === q.replyId); return <Box key={q.id} sx={{ borderTop: LINE, mt: 1 }}>{r && org.replies.length > 1 && <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: 1 }}>From {r.election}</Typography>}<QuoteEntry item={q} act={act} /></Box>; })}</Box>
     </Box>
@@ -201,9 +198,6 @@ const FILTERS: Record<string, (o: Org) => boolean> = {
 };
 const PrototypeDashboard = () => {
     const store = useStore();
-    const [params] = useSearchParams();
-    const variant = (['A', 'B', 'C'].find(k => k === params.get('variant')) ?? 'A') as VariantKey;
-    const [target, setTarget] = useState<Target | 'lookup' | null>(null);
     const [editing, setEditing] = useState('');
     const [filteredView, setFilteredView] = useState(true);
     const orgs = buildOrgs(store, filteredView);
@@ -228,7 +222,6 @@ const PrototypeDashboard = () => {
     const showRow = (id: string) => setOpen(ids => ids.includes(id) ? ids : [...ids, id]);
     const showAll = () => { setFilter('All'); setSearch(''); setMatchedAgainst(getState()); };
     const openTarget = (t: Target) => {
-        if (variant !== 'A') return setTarget(t);
         const r = store.replies.find(x => x.id === t.replyId);
         if (r) { showAll(); showRow(r.account ?? r.id); }
         setEditing(t.replyId ?? 'new-election');
@@ -237,19 +230,16 @@ const PrototypeDashboard = () => {
     const isWide = useMediaQuery(useTheme().breakpoints.up('md'));
     const wide = { display: { xs: 'none', md: 'table-cell' } };
     const updated = orgs.filter(o => updatesIn(o) > 0).length;
-    const leave = () => { setTarget(null); setMatchedAgainst(store); };
     const messages = <><Snackbar open={!!msg.text} autoHideDuration={6000} onClose={(_, r) => r !== 'clickaway' && closeMsg()} message={msg.text} sx={{ mb: 7 }} action={msg.undo && <Button color='inherit' onClick={() => { actions.undo(); closeMsg(); }}>Undo</Button>} />
-        <Switcher names={{ A: 'Edit in place', B: 'Side panel', C: 'Look it up first' }} /></>;
-    const staff = { variant, open: openTarget, editing, setEditing, done: (text: string) => {
+        <Switcher names={{ A: 'Chosen design' }} /></>;
+    const staff = { open: openTarget, editing, setEditing, done: (text: string) => {
         const added = editing === 'new-election' && getState().replies.at(-1);
         setMsg({ text: added ? `${added.election} added.` : text, undo: true });
         // A new election run elsewhere gets its own row: bring it into view, already open
         if (added) { showAll(); showRow(added.id); setTimeout(() => document.getElementById(added.id)?.scrollIntoView({ behavior: 'smooth' }), 350); }
     } };
-    if (variant === 'C' && target && target !== 'lookup') return <StaffContext.Provider value={staff}><Box sx={{ maxWidth: 1150, mx: 'auto', px: 2, pt: 3, pb: 14 }}><Workspace key={JSON.stringify(target)} target={target} back={leave} /></Box>{messages}</StaffContext.Provider>;
     return <StaffContext.Provider value={staff}><Page title='Dashboard' width={1150}>
         <Typography sx={{ mt: 1 }}>Published information will automatically be displayed at <Link href='/logos'>/logos</Link> and <Link href='/quotes'>/quotes</Link> but could also be displayed elsewhere.</Typography>
-        {variant === 'C' && <LookupBar />}
         <Typography sx={{ mt: 2 }}>{updated ? `${updated} with updates to look at` : 'Nothing new to look at'}</Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2, alignItems: 'center' }}>
             {Object.keys(FILTERS).map(f => <Chip key={f} label={`${f} (${orgs.filter(FILTERS[f]).filter(o => !o.loose || f !== 'All').length})`} color={filter === f ? 'primary' : 'default'} onClick={() => { setFilter(f); setMatchedAgainst(store); }} />)}
@@ -258,10 +248,9 @@ const PrototypeDashboard = () => {
                 <FormControlLabel label='Filtered view' sx={{ mr: 0.5 }} control={<Checkbox checked={filteredView} onChange={(_, on) => { setFilteredView(on); setMatchedAgainst(store); }} />} />
                 <Tooltip title='Only shows closed elections that had an end date and more than 10 voters.' enterTouchDelay={0}><IconButton size='small' aria-label='About the filtered view'><InfoOutlinedIcon fontSize='small' /></IconButton></Tooltip>
             </Box>
-            {variant === 'A' && <Button sx={{ ml: 'auto' }} variant='outlined' onClick={() => setEditing('new-election')}>Add election run elsewhere</Button>}
-            {variant === 'B' && <Button sx={{ ml: 'auto' }} variant='contained' onClick={() => setTarget('lookup')}>Add follow-up or quote</Button>}
+            <Button sx={{ ml: 'auto' }} variant='outlined' onClick={() => setEditing('new-election')}>Add election run elsewhere</Button>
         </Box>
-        {variant === 'A' && editing === 'new-election' && <Box sx={{ maxWidth: 700, ml: 'auto', mb: 3 }}><InlineEditor part='election' target={{ mode: 'elsewhere' }} /></Box>}
+        {editing === 'new-election' && <Box sx={{ maxWidth: 700, ml: 'auto', mb: 3 }}><InlineEditor part='election' target={{ mode: 'elsewhere' }} /></Box>}
         <Table sx={{ tableLayout: 'fixed' }}>
             <TableHead><TableRow><TableCell>Organization</TableCell><TableCell sx={{ ...wide, width: 100 }}>Elections</TableCell><TableCell sx={{ ...wide, width: 90 }}>Quotes</TableCell><TableCell sx={{ width: { xs: 100, md: 130 } }}>Last update</TableCell></TableRow></TableHead>
             <TableBody>{shown.map(o => { const isOpen = open.includes(o.id); const n = updatesIn(o); return <Fragment key={o.id}>
@@ -279,7 +268,6 @@ const PrototypeDashboard = () => {
             </Fragment>; })}</TableBody>
         </Table>
         {shown.length === 0 && <Typography sx={{ p: 3 }}>No organizations match.</Typography>}
-        {variant === 'B' && <SidePanel target={target} close={() => setTarget(null)} />}
         {messages}
     </Page></StaffContext.Provider>;
 };
