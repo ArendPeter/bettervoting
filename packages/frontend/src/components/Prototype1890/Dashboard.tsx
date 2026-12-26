@@ -12,9 +12,9 @@ import { SwitchSetting } from '../util';
 import { actions, Consent, consentsOf, getState, inDataset, isWaiting, Item, Kind, Reply, useStore } from './store';
 import { History, idFromLink, QuoteSource, StaffContext, useStaff } from '../Prototype1889/parts';
 import { Target } from '../Prototype1889/useStaffForm';
-import { Toolbar, TOOLBARS } from '../Prototype1889/Toolbar';
+import { Toolbar } from '../Prototype1889/Toolbar';
 import { InlineEditor } from '../Prototype1889/InlineEditor';
-import { Contents, Logo, SectorSelect, Switcher, useVariant } from './shared';
+import { Contents, Logo, SectorSelect, Switcher } from './shared';
 
 const LINE = '1px solid #ddd';
 const LABEL: Record<Kind, string> = { logo: 'Organization', quote: 'Quote', election: 'Election' };
@@ -198,7 +198,6 @@ const FILTERS: Record<string, (o: Org) => boolean> = {
 };
 const PrototypeDashboard = () => {
     const store = useStore();
-    const variant = useVariant();
     const [editing, setEditing] = useState('');
     const [filteredView, setFilteredView] = useState(true);
     const orgs = buildOrgs(store, filteredView);
@@ -243,14 +242,14 @@ const PrototypeDashboard = () => {
     };
     const intro = <Typography>Published information will automatically be displayed at <Link href='/logos'>/logos</Link> and <Link href='/quotes'>/quotes</Link> but could also be displayed elsewhere.</Typography>;
     const messages = <><Snackbar open={!!msg.text} autoHideDuration={6000} onClose={(_, r) => r !== 'clickaway' && closeMsg()} message={msg.text} sx={{ mb: 7 }} action={msg.undo && <Button color='inherit' onClick={() => { actions.undo(); closeMsg(); }}>Undo</Button>} />
-        <Switcher names={TOOLBARS} /></>;
+        <Switcher names={{ A: 'Chosen design' }} /></>;
     const staff = { open: openTarget, editing, setEditing, done: (text: string) => {
         const added = editing === 'new-election' && getState().replies.at(-1);
         setMsg({ text: added ? `${added.election} added.` : text, undo: true });
         // A new election run elsewhere gets its own row: bring it into view, already open
         if (added) { showAll(); showRow(added.id); setTimeout(() => document.getElementById(added.id)?.scrollIntoView({ behavior: 'smooth' }), 350); }
     } };
-    return <StaffContext.Provider value={staff}><Box sx={{ maxWidth: variant === 'C' ? 1350 : 1150, mx: 'auto', px: 2, pt: 4, pb: 14 }}><Toolbar variant={variant} c={controls} intro={intro}>
+    return <StaffContext.Provider value={staff}><Box sx={{ maxWidth: 1150, mx: 'auto', px: 2, pt: 4, pb: 14 }}><Toolbar c={controls} intro={intro}>
         {editing === 'new-election' && <Box sx={{ maxWidth: 700, ml: 'auto', my: 2 }}><InlineEditor part='election' target={{ mode: 'elsewhere' }} /></Box>}
         <Table sx={{ tableLayout: 'fixed' }}>
             <TableHead><TableRow><TableCell>Organization</TableCell><TableCell sx={{ ...wide, width: 100 }}>Elections</TableCell><TableCell sx={{ ...wide, width: 90 }}>Quotes</TableCell><TableCell sx={{ width: { xs: 100, md: 130 } }}>Last update</TableCell></TableRow></TableHead>
