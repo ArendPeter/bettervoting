@@ -24,6 +24,10 @@ import { FEEDBACK_URL } from './components/util'
 import PublicArchive from './components/Elections/PublicArchive'
 import NameMatchingTester from './components/NameMatchingTester'
 import StyleGuide from './components/StyleGuide'
+import PrototypeFollowup from './components/Prototype1888'
+import PrototypeDataset from './components/Prototype1888/Dataset'
+import PrototypeQuotes from './components/Prototype1890/Quotes'
+import PrototypeLogos from './components/Prototype1890/Logos'
 import ScrollToTop from './hooks/scrollToTop'
 
 const App = () => {
@@ -63,6 +67,11 @@ const App = () => {
               <Route path='/upload_elections' element={<UploadElections />} />
                 <Route path='/upload-elections' element={<Redirect href='/upload_elections'/>} /> 
                 <Route path='/uploadelections' element={<Redirect href='/upload_elections'/>} /> 
+              {/* PROTOTYPE for issue #1888, never merge */}
+              <Route path='/prototype/followup' element={<PrototypeFollowup />} />
+              <Route path='/logos' element={<PrototypeLogos />} />
+              <Route path='/quotes' element={<PrototypeQuotes />} />
+              <Route path='/dataset' element={<PrototypeDataset />} />
               <Route path='/browse' element={<OpenElections />} />
               <Route path='/public_archive' element={<PublicArchive />} />
                 <Route path='/public-archive' element={<Redirect href='/public_archive'/>} /> 
