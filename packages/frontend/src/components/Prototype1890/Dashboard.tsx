@@ -2,19 +2,19 @@
 // #1889 adds staff entry to it: each part of a row opens its own editor, from ../Prototype1889. Rejected variants are in this branch's history.
 // Organizations expand in place, with elections beside quotes. Only the newest version of anything counts: if staff haven't published it, nothing is public. Earlier rounds are in git history.
 import { Fragment, useState } from 'react';
-import { Alert, Box, Button, Checkbox, Chip, ChipProps, Collapse, FormControlLabel, IconButton, Link, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Alert, Box, Button, Chip, ChipProps, Collapse, IconButton, Link, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
 import { SwitchSetting } from '../util';
 import { actions, Consent, consentsOf, getState, inDataset, isWaiting, Item, Kind, Reply, useStore } from './store';
 import { History, idFromLink, QuoteSource, StaffContext, useStaff } from '../Prototype1889/parts';
 import { Target } from '../Prototype1889/useStaffForm';
+import { Toolbar, TOOLBARS } from '../Prototype1889/Toolbar';
 import { InlineEditor } from '../Prototype1889/InlineEditor';
-import { Contents, Logo, Page, SectorSelect, Switcher } from './shared';
+import { Contents, Logo, SectorSelect, Switcher, useVariant } from './shared';
 
 const LINE = '1px solid #ddd';
 const LABEL: Record<Kind, string> = { logo: 'Organization', quote: 'Quote', election: 'Election' };
@@ -198,6 +198,7 @@ const FILTERS: Record<string, (o: Org) => boolean> = {
 };
 const PrototypeDashboard = () => {
     const store = useStore();
+    const variant = useVariant();
     const [editing, setEditing] = useState('');
     const [filteredView, setFilteredView] = useState(true);
     const orgs = buildOrgs(store, filteredView);
@@ -229,28 +230,28 @@ const PrototypeDashboard = () => {
     const toggle = (id: string) => setOpen(open.includes(id) ? open.filter(x => x !== id) : [...open, id]);
     const isWide = useMediaQuery(useTheme().breakpoints.up('md'));
     const wide = { display: { xs: 'none', md: 'table-cell' } };
-    const updated = orgs.filter(o => updatesIn(o) > 0).length;
+    const searchFor = (s: string) => {
+        setSearch(s); setMatchedAgainst(store);
+        const id = idFromLink(s);
+        const o = id && buildOrgs(store, false).find(x => x.replies.some(r => r.id === id));
+        if (o) showRow(o.id);
+    };
+    const controls = {
+        filters: Object.keys(FILTERS).map(name => ({ name, count: orgs.filter(FILTERS[name]).filter(o => !o.loose || name !== 'All').length })),
+        filter, setFilter: (f: string) => { setFilter(f); setMatchedAgainst(store); }, search, setSearch: searchFor,
+        filteredView, setFilteredView: (on: boolean) => { setFilteredView(on); setMatchedAgainst(store); }, add: () => setEditing('new-election'),
+    };
+    const intro = <Typography>Published information will automatically be displayed at <Link href='/logos'>/logos</Link> and <Link href='/quotes'>/quotes</Link> but could also be displayed elsewhere.</Typography>;
     const messages = <><Snackbar open={!!msg.text} autoHideDuration={6000} onClose={(_, r) => r !== 'clickaway' && closeMsg()} message={msg.text} sx={{ mb: 7 }} action={msg.undo && <Button color='inherit' onClick={() => { actions.undo(); closeMsg(); }}>Undo</Button>} />
-        <Switcher names={{ A: 'Chosen design' }} /></>;
+        <Switcher names={TOOLBARS} /></>;
     const staff = { open: openTarget, editing, setEditing, done: (text: string) => {
         const added = editing === 'new-election' && getState().replies.at(-1);
         setMsg({ text: added ? `${added.election} added.` : text, undo: true });
         // A new election run elsewhere gets its own row: bring it into view, already open
         if (added) { showAll(); showRow(added.id); setTimeout(() => document.getElementById(added.id)?.scrollIntoView({ behavior: 'smooth' }), 350); }
     } };
-    return <StaffContext.Provider value={staff}><Page title='Dashboard' width={1150}>
-        <Typography sx={{ mt: 1 }}>Published information will automatically be displayed at <Link href='/logos'>/logos</Link> and <Link href='/quotes'>/quotes</Link> but could also be displayed elsewhere.</Typography>
-        <Typography sx={{ mt: 2 }}>{updated ? `${updated} with updates to look at` : 'Nothing new to look at'}</Typography>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2, alignItems: 'center' }}>
-            {Object.keys(FILTERS).map(f => <Chip key={f} label={`${f} (${orgs.filter(FILTERS[f]).filter(o => !o.loose || f !== 'All').length})`} color={filter === f ? 'primary' : 'default'} onClick={() => { setFilter(f); setMatchedAgainst(store); }} />)}
-            <TextField size='small' label='Search, or paste an election link' value={search} sx={{ minWidth: 300 }} onChange={e => { setSearch(e.target.value); setMatchedAgainst(store); const id = idFromLink(e.target.value); const o = id && buildOrgs(store, false).find(x => x.replies.some(r => r.id === id)); if (o) showRow(o.id); }} />
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <FormControlLabel label='Filtered view' sx={{ mr: 0.5 }} control={<Checkbox checked={filteredView} onChange={(_, on) => { setFilteredView(on); setMatchedAgainst(store); }} />} />
-                <Tooltip title='Only shows closed elections that had an end date and more than 10 voters.' enterTouchDelay={0}><IconButton size='small' aria-label='About the filtered view'><InfoOutlinedIcon fontSize='small' /></IconButton></Tooltip>
-            </Box>
-            <Button sx={{ ml: 'auto' }} variant='outlined' onClick={() => setEditing('new-election')}>Add election run elsewhere</Button>
-        </Box>
-        {editing === 'new-election' && <Box sx={{ maxWidth: 700, ml: 'auto', mb: 3 }}><InlineEditor part='election' target={{ mode: 'elsewhere' }} /></Box>}
+    return <StaffContext.Provider value={staff}><Box sx={{ maxWidth: variant === 'C' ? 1350 : 1150, mx: 'auto', px: 2, pt: 4, pb: 14 }}><Toolbar variant={variant} c={controls} intro={intro}>
+        {editing === 'new-election' && <Box sx={{ maxWidth: 700, ml: 'auto', my: 2 }}><InlineEditor part='election' target={{ mode: 'elsewhere' }} /></Box>}
         <Table sx={{ tableLayout: 'fixed' }}>
             <TableHead><TableRow><TableCell>Organization</TableCell><TableCell sx={{ ...wide, width: 100 }}>Elections</TableCell><TableCell sx={{ ...wide, width: 90 }}>Quotes</TableCell><TableCell sx={{ width: { xs: 100, md: 130 } }}>Last update</TableCell></TableRow></TableHead>
             <TableBody>{shown.map(o => { const isOpen = open.includes(o.id); const n = updatesIn(o); return <Fragment key={o.id}>
@@ -268,8 +269,8 @@ const PrototypeDashboard = () => {
             </Fragment>; })}</TableBody>
         </Table>
         {shown.length === 0 && <Typography sx={{ p: 3 }}>No organizations match.</Typography>}
-        {messages}
-    </Page></StaffContext.Provider>;
+        </Toolbar>{messages}
+    </Box></StaffContext.Provider>;
 };
 
 export default PrototypeDashboard;
