@@ -1,7 +1,7 @@
 // PROTOTYPE for issue #1890. Throwaway: in-memory only, all people and organizations are made up.
 import { useSyncExternalStore } from 'react';
 
-const svg = (w: number, h: number, body: string) =>
+export const svg = (w: number, h: number, body: string) =>
     `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Verdana,sans-serif" font-weight="bold">${body}</svg>`)}`;
 
 // Deliberately awkward shapes: wide, tall, square, JPEG-style white box, and white-on-transparent
@@ -16,7 +16,7 @@ const LOGOS = {
     teachers: svg(180, 120, '<rect width="180" height="120" rx="8" fill="#b3541e"/><text x="90" y="52" font-size="30" fill="#fff" text-anchor="middle">METRO</text><text x="90" y="88" font-size="19" fill="#ffe0b0" text-anchor="middle">Teachers Guild</text>'),
     school: svg(200, 200, '<circle cx="100" cy="100" r="92" fill="none" stroke="#8a1f3d" stroke-width="10"/><text x="100" y="95" font-size="30" fill="#8a1f3d" text-anchor="middle">Alder</text><text x="100" y="128" font-size="22" fill="#8a1f3d" text-anchor="middle">College</text>'),
 };
-const photo = (bg: string, skin: string, hair: string) => svg(120, 120, `<rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="44" r="27" fill="${hair}"/><circle cx="60" cy="52" r="21" fill="${skin}"/><path d="M16 120c0-32 20-42 44-42s44 10 44 42z" fill="${hair}"/>`);
+export const photo = (bg: string, skin: string, hair: string) => svg(120, 120, `<rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="44" r="27" fill="${hair}"/><circle cx="60" cy="52" r="21" fill="${skin}"/><path d="M16 120c0-32 20-42 44-42s44 10 44 42z" fill="${hair}"/>`);
 
 export const SECTORS = ['Political', 'Government', 'Union', 'Nonprofit', 'Education', 'Club or community', 'Open source and tech', 'Business', 'Friends and family'];
 

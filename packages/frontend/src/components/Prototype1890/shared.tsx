@@ -6,14 +6,14 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { actions, Fields, Item, Reply, SECTORS, statusOf, isWaiting, useStore } from './store';
 
-export const useVariant = () => useSearchParams()[0].get('variant') ?? 'A';
+export const useVariant = (first = 'A') => useSearchParams()[0].get('variant') ?? first;
 
 export const Switcher = ({ names, extra }: { names: Record<string, string>; extra?: React.ReactNode }) => {
     const [params, setParams] = useSearchParams();
     const { pathname } = useLocation();
     const waiting = useStore().items.filter(isWaiting).length;
     const keys = Object.keys(names);
-    const current = params.get('variant') ?? 'A';
+    const current = params.get('variant') ?? keys[0];
     const go = (d: number) => { params.set('variant', keys[(keys.indexOf(current) + d + keys.length) % keys.length]); setParams(params, { replace: true }); };
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
