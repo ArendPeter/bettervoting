@@ -1,144 +1,231 @@
-// PROTOTYPE for issue #1890. Three variants of the staff /dashboard, switchable via ?variant=
-import { useState } from 'react';
-import { Alert, Badge, Box, Button, Chip, List, ListItemButton, ListItemText, Paper, Snackbar, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material';
-import { actions, downloadCsv, exportsFor, isWaiting, Item, Kind, KIND_LABEL, Reply, statusOf, useStore } from './store';
-import { Byline, Contents, Face, Logo, Page, QuoteEditor, SectorSelect, StatusChip, Switcher, useVariant } from './shared';
+// PROTOTYPE for issue #1890. Round 3 of the staff /dashboard.
+// Organizations expand in place, with elections beside quotes. Only the newest version of anything counts: if staff haven't published it, nothing is public. Earlier rounds are in git history.
+import { Fragment, useState } from 'react';
+import { Alert, Box, Button, Checkbox, Chip, ChipProps, Collapse, FormControlLabel, IconButton, Link, Menu, MenuItem, Snackbar, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import CheckIcon from '@mui/icons-material/Check';
+import CloseIcon from '@mui/icons-material/Close';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import RemoveIcon from '@mui/icons-material/Remove';
+import { SwitchSetting } from '../util';
+import { actions, downloadCsv, exportsFor, isWaiting, Item, Kind, Reply, useStore } from './store';
+import { Contents, Logo, Page, SectorSelect, Switcher } from './shared';
 
-const StaffFormLink = () => <Button variant='outlined' onClick={() => alert('Opens the staff form (separate ticket)')}>Open staff form</Button>;
+const LINE = '1px solid #ddd';
+const LABEL: Record<Kind, string> = { logo: 'Organization', quote: 'Quote', election: 'Election' };
+const ago = (d: number) => d === 1 ? '1 day ago' : `${d} days ago`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const fieldsOf = (i: Item) => i.pending ?? i.published;
 
-const useActs = () => {
-    const [msg, setMsg] = useState('');
-    const act = (text: string, f: () => void) => { f(); setMsg(text); };
-    const toast = <Snackbar open={!!msg} autoHideDuration={6000} onClose={(_, r) => r !== 'clickaway' && setMsg('')} message={msg} sx={{ mb: 7 }} action={<Button color='inherit' onClick={() => { actions.undo(); setMsg(''); }}>Undo</Button>} />;
-    return { act, toast };
+type Act = (text: string, f?: () => void) => void; // shows a message, with Undo when something changed
+type Store = ReturnType<typeof useStore>;
+type Org = { id: string; name: string; named: boolean; first?: Reply; profile?: Item; replies: Reply[]; quotes: Item[]; items: Item[]; loose: boolean };
+const UNLINKED = 'unlinked';
+const unread = (r: Reply) => !!r.feedback && !r.read;
+// Elections only record consent. Staff don't publish them, so they never wait for a decision
+const needsDecision = (i: Item) => i.kind !== 'election' && isWaiting(i);
+const updatesIn = (o: Org) => o.items.filter(needsDecision).length + o.replies.filter(unread).length;
+const lastUpdate = (o: Org) => Math.min(...[...o.items, ...o.replies].map(x => x.days));
+
+const inFilteredView = (r: Reply) => !r.state && !!r.ended && r.voters > 10; // no state means closed
+
+// In the filtered view, other elections drop out along with their quotes, and so do organizations left with no elections
+const buildOrgs = ({ items, replies }: Store, filteredView: boolean): Org[] => {
+    const orgs = replies.filter(r => !r.account).map(first => {
+        const all = replies.filter(r => r.id === first.id || r.account === first.id).sort((a, b) => a.days - b.days);
+        const own = filteredView ? all.filter(inFilteredView) : all;
+        const mine = items.filter(i => (i.kind === 'logo' ? all : own).some(r => r.id === i.replyId));
+        const profile = mine.find(i => i.kind === 'logo');
+        return { id: first.id, name: first.org ?? first.email, named: !!first.org, first, profile, replies: own, quotes: mine.filter(i => i.kind === 'quote').sort((a, b) => a.days - b.days), items: mine, loose: false };
+    }).filter(o => o.replies.length > 0);
+    const loose = items.filter(i => !i.replyId).sort((a, b) => a.days - b.days);
+    return [...orgs, { id: UNLINKED, name: 'Quotes not linked to an organization', named: true, replies: [], quotes: loose, items: loose, loose: true }];
 };
-const Buttons = ({ item, act }: { item: Item; act: (t: string, f: () => void) => void }) => <Box sx={{ display: 'flex', gap: 1 }}>
-    {item.pending && <Button size='small' variant='contained' onClick={() => act(`${KIND_LABEL[item.kind]} approved. It is public now.`, () => actions.approve([item.id]))}>Approve</Button>}
-    {!item.denied && <Button size='small' variant='outlined' color='error' onClick={() => act('Denied. It is hidden, and kept here.', () => actions.deny(item.id))}>{item.pending ? 'Deny' : 'Take down'}</Button>}
+
+const Dot = ({ show, label = 'Has updates' }: { show: boolean; label?: string }) => <Box component='span' {...(show ? { role: 'img', 'aria-label': label, title: label } : {})} sx={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', flexShrink: 0, bgcolor: show ? '#d9480f' : 'transparent' }} />;
+
+// Hover, tap or tab to a chip to see what it means
+const HintChip = ({ hint, ...chip }: { hint: React.ReactNode } & ChipProps) => <Tooltip title={hint} describeChild enterTouchDelay={0} arrow><Chip size='small' tabIndex={0} {...chip} /></Tooltip>;
+const NewChip = ({ hint = 'Waiting for you to publish or hide it. The public can\'t see it yet.' }: { hint?: string }) => <HintChip label='New' color='warning' hint={hint} />;
+
+// Two buttons until staff decide, then a switch like the ones on the election settings page
+const PublishControl = ({ item, act }: { item: Item; act: Act }) => {
+    const publish = () => act(`${LABEL[item.kind]} published.`, () => actions.approve([item.id]));
+    const hide = () => act(`${LABEL[item.kind]} hidden.`, () => actions.deny(item.id));
+    return isWaiting(item)
+        ? <Box><NewChip /><Box sx={{ display: 'flex', gap: 1, mt: 1 }}><Button size='small' variant='contained' onClick={publish}>Publish</Button><Button size='small' variant='outlined' onClick={hide}>Hide</Button></Box></Box>
+        : <Box sx={{ '& .MuiFormControlLabel-root.MuiFormControlLabel-root': { width: 'auto', gap: 1 } }}><SwitchSetting label='Published' toggled={!!item.published} onToggle={on => on ? publish() : hide()} /></Box>;
+};
+
+// ---------- What an expanded organization holds ----------
+type Consent = 'yes' | 'no' | 'unanswered';
+const CONSENT = {
+    yes: { color: 'success', icon: <CheckIcon />, says: 'They said yes.' },
+    no: { color: 'error', icon: <CloseIcon />, says: 'They said no.' },
+    unanswered: { color: 'default', icon: <RemoveIcon />, says: 'They haven\'t answered yet.' },
+} as const;
+// Placeholder wording until the form is designed (#1888). These should then match its questions
+const ASKS = {
+    'Organization name': 'Can we show their name and logo, and say they trust BetterVoting?',
+    'Basic information': 'Can we publicly show this election\'s title, voter count and voting methods?',
+    'Dataset': 'Can we share this election\'s anonymized ballots for research?',
+    'Case study': 'Are they interested in a case study about this election?',
+};
+const ConsentChip = ({ ask, state }: { ask: keyof typeof ASKS; state: Consent }) => {
+    const { color, icon, says } = CONSENT[state];
+    const label = ask === 'Case study' && state === 'yes' ? 'Open to case study' : ask;
+    return <HintChip variant='outlined' label={label} color={color} icon={icon} aria-label={`${label}: ${says}`} hint={<>{ASKS[ask]}<br /><b>{says}</b></>} />;
+};
+
+const Row = ({ children, item, act }: { children: React.ReactNode; item?: Item; act: Act }) => <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 2, py: 1.5 }}>
+    <Box sx={{ flex: '1 1 230px', minWidth: 0 }}>{children}</Box>
+    {item && <Box><PublishControl item={item} act={act} /></Box>}
 </Box>;
 
-// A: one table per kind of thing. Everything ever submitted is here; filters do the rest
-const VariantA = () => {
-    const s = useStore();
-    const [kind, setKind] = useState<Kind>('quote');
-    const [status, setStatus] = useState('Waiting');
-    const [search, setSearch] = useState('');
-    const { act, toast } = useActs();
-    const rows = s.items.filter(i => i.kind === kind)
-        .filter(i => status === 'All' || (status === 'Waiting' ? isWaiting(i) : statusOf(i) === status))
-        .filter(i => JSON.stringify([i.pending, i.published, s.replies.find(r => r.id === i.replyId)?.email]).toLowerCase().includes(search.toLowerCase()))
-        .sort((a, b) => b.days - a.days);
-    return <Page title='Dashboard' width={1250}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, mt: 2 }}>
-            <Tabs value={kind} onChange={(_, k) => setKind(k)}>
-                {(['quote', 'logo', 'election'] as Kind[]).map(k => <Tab key={k} value={k} label={`${{ quote: 'Quotes', logo: 'Logos', election: 'Elections' }[k]} (${s.items.filter(i => i.kind === k && isWaiting(i)).length})`} />)}
-            </Tabs>
-            <StaffFormLink />
-        </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2, alignItems: 'center' }}>
-            {['Waiting', 'Public', 'Denied', 'All'].map(f => <Chip key={f} label={f} color={status === f ? 'primary' : 'default'} onClick={() => setStatus(f)} />)}
-            <TextField size='small' label='Search' value={search} onChange={e => setSearch(e.target.value)} />
-            <Button sx={{ ml: 'auto' }} onClick={() => downloadCsv(`${kind}s.csv`, rows.map(i => { const { photo, logo, ...f } = i.pending ?? i.published; return { status: statusOf(i), ...f, hasPhoto: !!photo, hasLogo: !!logo }; }))}>Download these rows</Button>
-        </Box>
-        <Box sx={{ overflowX: 'auto' }}><Table>
-            <TableHead><TableRow><TableCell>Status</TableCell><TableCell sx={{ width: '42%' }}>{KIND_LABEL[kind]}</TableCell><TableCell>From</TableCell><TableCell>Actions</TableCell></TableRow></TableHead>
-            <TableBody>{rows.map(i => { const reply = s.replies.find(r => r.id === i.replyId); return <TableRow key={i.id} sx={{ verticalAlign: 'top' }}>
-                <TableCell><StatusChip item={i} /><Typography sx={{ fontSize: 13, mt: 1 }}>{i.days} days ago</Typography></TableCell>
-                <TableCell><Contents f={i.pending ?? i.published} kind={i.kind} /><QuoteEditor item={i} />
-                    {i.pending && i.published && <Box sx={{ mt: 1, p: 1, bgcolor: '#f3f3f3' }}><Typography sx={{ fontSize: 13, fontWeight: 700 }}>Public now</Typography><Contents f={i.published} kind={i.kind} /></Box>}
-                    {i.kind === 'logo' && reply?.duplicateOf && <Alert severity='warning' sx={{ mt: 1 }}>Looks like {reply.duplicateOf}. Approve only one.</Alert>}</TableCell>
-                <TableCell>{reply ? <><div>{reply.email}</div><div>{reply.election}, {reply.voters} voters</div>{reply.caseStudy && <Chip size='small' label='Open to a case study' sx={{ mt: 1 }} />}</> : i.by}</TableCell>
-                <TableCell><Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>{i.kind === 'logo' && <SectorSelect reply={reply} />}<Buttons item={i} act={act} /></Box></TableCell>
-            </TableRow>; })}</TableBody>
-        </Table>{rows.length === 0 && <Typography sx={{ p: 3 }}>Nothing here.</Typography>}</Box>
-        {toast}
-    </Page>;
+const QuoteEntry = ({ item, act }: { item: Item; act: Act }) => {
+    const [draft, setDraft] = useState<string | null>(null);
+    const f = fieldsOf(item);
+    const live = !item.pending;
+    const save = () => { act(live ? 'Edit saved and published.' : 'Edit saved. It is not published yet.', () => actions.editText(item.id, draft)); setDraft(null); };
+    return <Row item={item} act={act}>
+        <Contents f={f} kind='quote' />
+        {draft === null ? <Button size='small' sx={{ ml: -0.6 }} onClick={() => setDraft(f.text)}>Edit quote</Button> : <Box sx={{ mt: 1.5 }}>
+            <TextField fullWidth multiline label='Quote' value={draft} onChange={e => setDraft(e.target.value)} />
+            <Box sx={{ display: 'flex', gap: 1, mt: 1 }}><Button size='small' variant='contained' disabled={!draft.trim() || draft === f.text} onClick={save}>{live ? 'Save and publish' : 'Save'}</Button><Button size='small' onClick={() => setDraft(null)}>Cancel</Button></Box>
+        </Box>}
+        {item.original && item.original !== f.text && <Box sx={{ mt: 1.5, pl: 1.5, borderLeft: '3px solid #bbb' }}><Typography sx={{ fontSize: 13, fontWeight: 700 }}>Original, before staff edits</Typography><Typography>“{item.original}”</Typography></Box>}
+    </Row>;
 };
 
-// B: an inbox of replies. One reply holds everything a person sent, including "No" and private feedback
-const VariantB = () => {
-    const s = useStore();
-    const [folder, setFolder] = useState('Needs review');
-    const [selected, setSelected] = useState('r1');
-    const { act, toast } = useActs();
-    const waitingFor = (r: Reply) => s.items.filter(i => i.replyId === r.id && isWaiting(i));
-    const folders: Record<string, (r: Reply) => boolean> = {
-        'Needs review': r => waitingFor(r).length > 0 || (!r.read && !!r.feedback),
-        'Case study interest': r => !!r.caseStudy,
-        'Private feedback': r => !!r.feedback,
-        'All replies': () => true,
-    };
-    const list = s.replies.filter(folders[folder]).sort((a, b) => b.days - a.days);
-    const reply = list.find(r => r.id === selected) ?? list[0];
-    const items = reply ? s.items.filter(i => i.replyId === reply.id) : [];
-    return <Page title='Dashboard' width={1250}>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2 }}>
-            {Object.keys(folders).map(f => <Chip key={f} label={`${f} (${s.replies.filter(folders[f]).length})`} color={folder === f ? 'primary' : 'default'} onClick={() => setFolder(f)} />)}
-            <Box sx={{ ml: 'auto', display: 'flex', gap: 1 }}><Button onClick={() => downloadCsv('replies.csv', list.map(({ read: _read, ...r }) => r))}>Download this list</Button><StaffFormLink /></Box>
+// Made-up address: the real path and token come with the email form (#1888)
+const submissionLink = (r: Reply) => `${window.location.origin}/follow_up/sample-token-${r.id}`;
+const copyLink = (r: Reply, act: Act) => navigator.clipboard.writeText(submissionLink(r)).then(() => act(`Submission link for ${r.election} copied.`), () => act(`Couldn't copy. The link is ${submissionLink(r)}`));
+
+const STATE = {
+    draft: ['Draft', 'The owner is still setting this election up.'],
+    finalized: ['Finalized', 'This election is set up, but voting hasn\'t started.'],
+    open: ['Open', 'People can vote in this election now.'],
+    archived: ['Archived', 'The owner archived this election.'],
+} as const;
+
+const ElectionEntry = ({ r, item, act }: { r: Reply; item?: Item; act: Act }) => {
+    const missing: Consent = r.answer === 'no' || r.declinedFacts ? 'no' : 'unanswered';
+    const f = item && fieldsOf(item);
+    return <><Row act={act}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+            {r.state === 'draft' ? <Typography sx={{ fontWeight: 700 }}>{r.election}</Typography> : <Link href={`/${r.id}/results`} target='_blank' rel='noreferrer' sx={{ fontWeight: 700 }} onClick={e => { e.preventDefault(); act(`This would open the results page for ${r.election}. Sample elections don't have one.`); }}>{r.election}</Link>}
+            {r.state && <HintChip label={STATE[r.state][0]} hint={STATE[r.state][1]} />}
         </Box>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '340px 1fr' }, gap: 3 }}>
-            <List sx={{ borderRight: { md: '1px solid #ddd' }, p: 0 }}>{list.map(r => <ListItemButton key={r.id} selected={r.id === reply?.id} onClick={() => setSelected(r.id)}>
-                <ListItemText primary={r.org ?? r.email} secondary={`${r.election} · ${r.days} days ago`} />
-                <Badge color='warning' badgeContent={waitingFor(r).length} sx={{ mr: 1 }} />
-            </ListItemButton>)}</List>
-            {reply ? <Box>
-                <Typography variant='h5' component='h2' sx={{ mt: 0 }}>{reply.org ?? 'No organization given'}</Typography>
-                <Typography>{reply.email} · {reply.election}, {reply.voters} voters, {reply.methods}, ended {reply.ended}</Typography>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2, alignItems: 'center' }}>
-                    <Chip color={reply.answer === 'yes' ? 'success' : 'default'} label={reply.answer === 'yes' ? 'Yes, say they trust BetterVoting' : 'No, do not name them'} />
-                    {reply.caseStudy && <Chip label='Open to a case study' />}
-                    {reply.org && <SectorSelect reply={reply} />}
-                </Box>
-                {reply.answer === 'yes' && !reply.org && <Alert severity='info' sx={{ mb: 2 }}>They said Yes but gave no organization name, so there is nothing to show on /logos.</Alert>}
-                {reply.duplicateOf && <Alert severity='warning' sx={{ mb: 2 }}>Looks like {reply.duplicateOf}. Approve only one logo.</Alert>}
-                {reply.feedback && <Alert severity='info' sx={{ mb: 2 }} action={!reply.read && <Button size='small' onClick={() => actions.markRead(reply.id)}>Mark read</Button>}><b>Private feedback, never published:</b> {reply.feedback}</Alert>}
-                {items.map(i => <Paper key={i.id} variant='outlined' sx={{ p: 2, mb: 2 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1 }}><Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><b>{KIND_LABEL[i.kind]}</b><StatusChip item={i} /></Box><Buttons item={i} act={act} /></Box>
-                    <Contents f={i.pending ?? i.published} kind={i.kind} /><QuoteEditor item={i} />
-                    {i.pending && i.published && <Box sx={{ mt: 1, p: 1, bgcolor: '#f3f3f3' }}><Typography sx={{ fontSize: 13, fontWeight: 700 }}>Public now</Typography><Contents f={i.published} kind={i.kind} /></Box>}
-                </Paper>)}
-                {waitingFor(reply).length > 1 && <Button variant='contained' onClick={() => act('Everything in this reply is approved and public.', () => actions.approve(waitingFor(reply).map(i => i.id)))}>Approve all {waitingFor(reply).length}</Button>}
-            </Box> : <Typography sx={{ p: 3 }}>Nothing here.</Typography>}
+        <Typography sx={{ fontSize: 14 }}>{r.voters} voters, {r.methods}, {r.ended ? `${r.state === 'open' || r.state === 'finalized' ? 'ends' : 'ended'} ${r.ended}` : 'no end date'}</Typography>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+            <ConsentChip ask='Basic information' state={f ? 'yes' : missing} />
+            <ConsentChip ask='Dataset' state={f ? (f.research ? 'yes' : 'no') : missing} />
+            <ConsentChip ask='Case study' state={r.caseStudy === undefined ? missing : r.caseStudy ? 'yes' : 'no'} />
         </Box>
-        {toast}
-    </Page>;
+        {r.state !== 'draft' && <Button size='small' startIcon={<ContentCopyIcon />} sx={{ ml: -0.6, mt: 0.5 }} onClick={() => copyLink(r, act)}>Copy submission link</Button>}
+    </Row>
+    {r.feedback && <Alert severity='info' sx={{ mb: 1.5 }} action={unread(r) && <Button size='small' onClick={() => actions.markRead(r.id)}>Mark read</Button>}><b>Private feedback:</b> {r.feedback} {unread(r) && <NewChip hint='Nobody has marked this as read yet.' />}</Alert>}</>;
 };
 
-// C: one decision at a time, shown as it will look in public, with downloads per team underneath
-const VariantC = () => {
-    const s = useStore();
-    const [skipped, setSkipped] = useState<string[]>([]);
-    const { act, toast } = useActs();
-    const queue = s.items.filter(isWaiting).sort((a, b) => Number(skipped.includes(a.id)) - Number(skipped.includes(b.id)) || b.days - a.days);
-    const item = queue[0];
-    const reply = s.replies.find(r => r.id === item?.replyId);
-    const f = item?.pending;
-    const look = (x: typeof f) => item.kind === 'quote' ? <><Typography sx={{ fontSize: 22, mb: 2 }}>“{x.text}”</Typography><Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}><Face f={x} /><Byline f={x} /></Box></>
-        : item.kind === 'logo' ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{['#fff', '#282828'].map(bg => <Box key={bg} sx={{ bgcolor: bg, color: bg === '#fff' ? '#000' : '#fff', border: '1px solid #ddd', p: 3, minWidth: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Logo f={x} h={90} /></Box>)}</Box>
-        : <Contents f={x} kind='election' />;
-    return <Page title='Dashboard' width={900}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', my: 2 }}><Typography>{queue.length ? `${queue.length} waiting. The oldest came in ${Math.max(...queue.map(i => i.days))} days ago.` : 'All caught up.'}</Typography><StaffFormLink /></Box>
-        {item && <Paper variant='outlined' sx={{ p: 3 }}>
-            <Typography variant='h5' component='h2' sx={{ mt: 0 }}>{{ quote: 'Publish this quote on /quotes?', logo: 'Publish this organization on /logos?', election: 'List this election on /dataset?' }[item.kind]}</Typography>
-            <Box sx={{ my: 3, minHeight: 130 }}>{look(f)}</Box>
-            {item.published && <Box sx={{ mb: 2, p: 2, bgcolor: '#f3f3f3' }}><Typography sx={{ fontWeight: 700, mb: 1 }}>This replaces</Typography><Contents f={item.published} kind={item.kind} /></Box>}
-            <QuoteEditor key={item.id} item={item} />
-            {reply?.duplicateOf && item.kind === 'logo' && <Alert severity='warning' sx={{ my: 1 }}>Looks like {reply.duplicateOf}. Approve only one.</Alert>}
-            {reply && <Typography sx={{ my: 2, color: 'text.secondary' }}>From {reply.email} about {reply.election} ({reply.voters} voters)</Typography>}
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-                {item.kind === 'logo' && <SectorSelect reply={reply} />}
-                <Buttons item={item} act={act} />
-                <Button size='small' onClick={() => setSkipped([...skipped.filter(x => x !== item.id), item.id])}>Skip for now</Button>
+const Profile = ({ org, act }: { org: Org; act: Act }) => {
+    const { first } = org;
+    if (!first) return null;
+    const hasLogo = !!org.profile && !!fieldsOf(org.profile).logo;
+    return <Row item={org.profile} act={act}>
+        {org.profile && <><Logo f={fieldsOf(org.profile)} h={56} nameFallback={false} /><Typography sx={{ fontWeight: 700, mt: hasLogo ? 1 : 0 }}>{fieldsOf(org.profile).org}</Typography></>}
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1.5 }}>
+            {org.named && <Typography sx={{ fontSize: 14 }}>{first.email}</Typography>}
+            {org.profile && <SectorSelect reply={first} />}
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                <ConsentChip ask='Organization name' state={first.answer === 'none' ? 'unanswered' : first.answer} />
+                {org.profile && !hasLogo && <HintChip variant='outlined' label='No logo' hint="They didn't upload a logo, so /logos shows their name as text." />}
             </Box>
-        </Paper>}
-        <Typography variant='h5' component='h2' sx={{ mt: 5 }}>Downloads</Typography>
-        {exportsFor(s).map(e => <Box key={e.team} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 1, borderTop: '1px solid #ddd' }}><Typography><b>{e.team}:</b> {e.rows.length} {e.what}</Typography><Button onClick={() => downloadCsv(e.file, e.rows)}>Download</Button></Box>)}
-        {toast}
-    </Page>;
+        </Box>
+    </Row>;
+};
+
+const SubHead = ({ children }: { children: React.ReactNode }) => <Typography component='h2' sx={{ m: 0, fontSize: 16, fontWeight: 700 }}>{children}</Typography>;
+const Detail = ({ org, act }: { org: Org; act: Act }) => <>
+    <Profile org={org} act={act} />
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: org.loose ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))' }, gap: 4, mt: 1 }}>
+        {!org.loose && <Box><SubHead>Elections ({org.replies.length})</SubHead>{org.replies.map(r => <Box key={r.id} sx={{ borderTop: LINE, mt: 1 }}><ElectionEntry r={r} item={org.items.find(i => i.kind === 'election' && i.replyId === r.id)} act={act} /></Box>)}</Box>}
+        <Box><SubHead>Quotes ({org.quotes.length})</SubHead>{org.quotes.length === 0 && <Typography sx={{ py: 1.5, color: 'text.secondary' }}>No quotes yet.</Typography>}
+            {org.quotes.map(q => { const r = org.replies.find(x => x.id === q.replyId); return <Box key={q.id} sx={{ borderTop: LINE, mt: 1 }}>{r && org.replies.length > 1 && <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: 1 }}>From {r.election}</Typography>}<QuoteEntry item={q} act={act} /></Box>; })}</Box>
+    </Box>
+</>;
+
+// ---------- Organizations ----------
+const FILTERS: Record<string, (o: Org) => boolean> = {
+    'All': () => true,
+    'Has updates': o => updatesIn(o) > 0,
+    'No reply yet': o => o.replies.some(r => r.answer === 'none'),
+    'Open to case study': o => o.replies.some(r => r.caseStudy),
+    'Has hidden items': o => o.items.some(i => i.denied),
+};
+const summary = (o: Org) => ({ organization: o.named ? o.name : '', email: o.replies[0]?.email, sector: o.first?.sector, elections: o.replies.length, replied: o.replies.filter(r => r.answer !== 'none').length, quotes: o.quotes.length, updates: updatesIn(o), caseStudy: o.replies.some(r => r.caseStudy) });
+
+const Downloads = ({ shown }: { shown: Org[] }) => {
+    const s = useStore();
+    const [el, setEl] = useState<HTMLElement | null>(null);
+    const options = [{ team: 'This list', what: 'organizations', file: 'organizations.csv', rows: shown.filter(o => !o.loose).map(summary) }, ...exportsFor(s)];
+    return <><Button onClick={e => setEl(e.currentTarget)}>Download</Button>
+        <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)}>{options.map(o => <MenuItem key={o.file} onClick={() => { downloadCsv(o.file, o.rows); setEl(null); }}>{o.team}: {o.rows.length} {o.what}</MenuItem>)}</Menu></>;
 };
 
 const PrototypeDashboard = () => {
-    const v = useVariant();
-    return <>{v === 'A' && <VariantA />}{v === 'B' && <VariantB />}{v === 'C' && <VariantC />}<Switcher names={{ A: 'Tables by type', B: 'Inbox of replies', C: 'One at a time' }} /></>;
+    const store = useStore();
+    const [filteredView, setFilteredView] = useState(true);
+    const orgs = buildOrgs(store, filteredView);
+    // Filters match against the data as it was when a filter last changed, so a row never vanishes while someone works on it
+    const [matchedAgainst, setMatchedAgainst] = useState(store);
+    const [msg, setMsg] = useState({ text: '', undo: false });
+    const closeMsg = () => setMsg({ text: '', undo: false });
+    const [open, setOpen] = useState<string[]>([]);
+    const [filter, setFilter] = useState('All');
+    const [search, setSearch] = useState('');
+    const act: Act = (text, f) => { f?.(); setMsg({ text, undo: !!f }); };
+    const matches = buildOrgs(matchedAgainst, filteredView).filter(FILTERS[filter])
+        .filter(o => JSON.stringify([o.name, o.replies.map(r => [r.email, r.election]), o.quotes.map(q => [fieldsOf(q).text, fieldsOf(q).name, fieldsOf(q).org])]).toLowerCase().includes(search.toLowerCase()))
+        .map(o => o.id);
+    const shown = orgs.filter(o => matches.includes(o.id))
+        .sort((a, b) => Number(a.loose) - Number(b.loose) || lastUpdate(a) - lastUpdate(b));
+    const toggle = (id: string) => setOpen(open.includes(id) ? open.filter(x => x !== id) : [...open, id]);
+    const isWide = useMediaQuery(useTheme().breakpoints.up('md'));
+    const wide = { display: { xs: 'none', md: 'table-cell' } };
+    const updated = orgs.filter(o => updatesIn(o) > 0).length;
+    return <Page title='Dashboard' width={1150}>
+        <Typography sx={{ mt: 1 }}>Published information will automatically be displayed at <Link href='/prototype/logos'>/logos</Link> and <Link href='/prototype/quotes'>/quotes</Link> but could also be displayed elsewhere.</Typography>
+        <Typography sx={{ mt: 2 }}>{updated ? `${updated} with updates to look at` : 'Nothing new to look at'}</Typography>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 2, alignItems: 'center' }}>
+            {Object.keys(FILTERS).map(f => <Chip key={f} label={`${f} (${orgs.filter(FILTERS[f]).filter(o => !o.loose || f !== 'All').length})`} color={filter === f ? 'primary' : 'default'} onClick={() => { setFilter(f); setMatchedAgainst(store); }} />)}
+            <TextField size='small' label='Search' value={search} onChange={e => { setSearch(e.target.value); setMatchedAgainst(store); }} />
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <FormControlLabel label='Filtered view' sx={{ mr: 0.5 }} control={<Checkbox checked={filteredView} onChange={(_, on) => { setFilteredView(on); setMatchedAgainst(store); }} />} />
+                <Tooltip title='Only shows closed elections that had an end date and more than 10 voters.' enterTouchDelay={0}><IconButton size='small' aria-label='About the filtered view'><InfoOutlinedIcon fontSize='small' /></IconButton></Tooltip>
+            </Box>
+            <Box sx={{ ml: 'auto' }}><Downloads shown={shown} /></Box>
+        </Box>
+        <Table sx={{ tableLayout: 'fixed' }}>
+            <TableHead><TableRow><TableCell>Organization</TableCell><TableCell sx={{ ...wide, width: 100 }}>Elections</TableCell><TableCell sx={{ ...wide, width: 90 }}>Quotes</TableCell><TableCell sx={{ width: { xs: 100, md: 130 } }}>Last update</TableCell></TableRow></TableHead>
+            <TableBody>{shown.map(o => { const isOpen = open.includes(o.id); const n = updatesIn(o); return <Fragment key={o.id}>
+                <TableRow hover onClick={() => toggle(o.id)} sx={{ cursor: 'pointer', '& > td': { borderBottom: isOpen ? 0 : undefined, bgcolor: isOpen ? '#f1f5f4' : undefined } }}>
+                    <TableCell><Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <IconButton size='small' aria-expanded={isOpen} aria-label={`Show details for ${o.name}`} onClick={e => { e.stopPropagation(); toggle(o.id); }}><ExpandMoreIcon sx={{ transform: isOpen ? 'none' : 'rotate(-90deg)', transition: 'transform .2s' }} /></IconButton>
+                        <Dot show={n > 0} label={plural(n, 'update')} />
+                        <Box sx={{ minWidth: 0 }}><Typography sx={{ fontWeight: n ? 700 : 400, overflowWrap: 'anywhere' }}>{o.name}</Typography>{!o.named && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{o.replies.every(r => r.answer === 'none') ? 'No reply yet' : 'No organization given'}</Typography>}</Box>
+                    </Box></TableCell>
+                    <TableCell sx={wide}>{o.loose ? '' : o.replies.length}</TableCell>
+                    <TableCell sx={wide}>{o.quotes.length}</TableCell>
+                    <TableCell>{ago(lastUpdate(o))}</TableCell>
+                </TableRow>
+                <TableRow><TableCell colSpan={isWide ? 4 : 2} sx={{ p: 0, borderBottom: isOpen ? undefined : 0, bgcolor: '#f1f5f4' }}><Collapse in={isOpen} unmountOnExit><Box sx={{ pl: { xs: 2, md: 8 }, pr: 2, pb: 3 }}><Detail org={o} act={act} /></Box></Collapse></TableCell></TableRow>
+            </Fragment>; })}</TableBody>
+        </Table>
+        {shown.length === 0 && <Typography sx={{ p: 3 }}>No organizations match.</Typography>}
+        <Snackbar open={!!msg.text} autoHideDuration={6000} onClose={(_, r) => r !== 'clickaway' && closeMsg()} message={msg.text} sx={{ mb: 7 }} action={msg.undo && <Button color='inherit' onClick={() => { actions.undo(); closeMsg(); }}>Undo</Button>} />
+        <Switcher names={{ B: 'Side by side' }} />
+    </Page>;
 };
+
 export default PrototypeDashboard;
