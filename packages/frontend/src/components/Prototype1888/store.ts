@@ -68,6 +68,7 @@ export const useFollowup = () => {
     };
 
     return {
+        staff: false as boolean, // #1889: the same sections, worded for staff filling them in for someone else
         action: 'Next', // what the save button is called, for the notices
         title: 'Riverside Co-op board election', saved, draft, set, save, deleteQuote, changed, quoteChanged, anyUnsaved, isAnswered,
         emailClick, visit, open, reset, resultsPublic, setResultsPublic, keepDrafts, setKeepDrafts, restored,

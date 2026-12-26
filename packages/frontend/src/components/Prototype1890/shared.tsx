@@ -26,7 +26,7 @@ export const Switcher = ({ names, extra }: { names: Record<string, string>; extr
     });
     if (process.env.NODE_ENV === 'production') return null;
     return <Paper elevation={8} sx={{ position: 'fixed', bottom: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 2000, bgcolor: '#111', color: '#fff', borderRadius: 6, px: 2, py: 0.5, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1, width: 'max-content', maxWidth: '95vw' }}>
-        {['quotes', 'logos', 'dashboard'].map(p => <Link key={p} to={`/prototype/${p}`} style={{ color: pathname.endsWith(p) ? '#ffd54a' : '#bbb', fontSize: 14 }}>/{p}</Link>)}
+        {['quotes', 'logos', 'dataset', 'dashboard'].map(p => <Link key={p} to={p === 'dashboard' ? '/prototype/dashboard' : `/${p}`} style={{ color: pathname.endsWith(p) ? '#ffd54a' : '#bbb', fontSize: 14 }}>/{p}</Link>)}
         <IconButton aria-label='Previous variant' size='small' sx={{ color: '#fff' }} onClick={() => go(-1)}><ArrowBackIcon fontSize='small' /></IconButton>
         <Typography component='span' sx={{ fontSize: 14, minWidth: 170, textAlign: 'center' }}><b>{current}</b> ({names[current]})</Typography>
         <IconButton aria-label='Next variant' size='small' sx={{ color: '#fff' }} onClick={() => go(1)}><ArrowForwardIcon fontSize='small' /></IconButton>

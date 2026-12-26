@@ -18,7 +18,7 @@ const LOGOS = {
 };
 export const photo = (bg: string, skin: string, hair: string) => svg(120, 120, `<rect width="120" height="120" fill="${bg}"/><circle cx="60" cy="44" r="27" fill="${hair}"/><circle cx="60" cy="52" r="21" fill="${skin}"/><path d="M16 120c0-32 20-42 44-42s44 10 44 42z" fill="${hair}"/>`);
 
-export const SECTORS = ['Political', 'Government', 'Union', 'Nonprofit', 'Education', 'Club or community', 'Open source and tech', 'Business', 'Friends and family'];
+export const SECTORS = ['Political', 'Union', 'Club', 'Open source']; // as settled in #1894
 
 export type Kind = 'quote' | 'logo' | 'election';
 export type Fields = {
@@ -26,9 +26,13 @@ export type Fields = {
     electionTitle?: string; voters?: number; methods?: string; research?: boolean;
 };
 // An item has one current version: `published` if staff approved it, otherwise `pending` (waiting, or hidden when `denied`).
-export type Item = { id: string; kind: Kind; replyId?: string; published?: Fields; pending?: Fields; denied?: boolean; original?: string; by: string; days: number };
-export type Reply = { id: string; email: string; answer: 'yes' | 'no' | 'none'; election: string; voters: number; methods: string; ended: string; org?: string; sector?: string; caseStudy?: boolean; feedback?: string; days: number; duplicateOf?: string; read?: boolean; account?: string; declinedFacts?: boolean; state?: 'draft' | 'finalized' | 'open' | 'archived' }; // no state means closed // account: id of the first reply from the same organization
-type State = { items: Item[]; replies: Reply[] };
+export type Item = { id: string; kind: Kind; replyId?: string; published?: Fields; pending?: Fields; denied?: boolean; original?: string; by: string; days: number; note?: string }; // note: from the staff member who added it
+// #1889: one line of "who entered what". Only the team sees these
+export type LogEntry = { by: string; days: number; what: string[]; note?: string };
+export type BallotFile = { name: string; ballots: number; maxBallots: number; races: number; title: string; methods: string; ended: string }; // maxBallots: in the race with the most
+export type Consent = 'yes' | 'no' | 'unanswered';
+export type Reply = { log?: LogEntry[]; elsewhere?: boolean; sourceUrl?: string; file?: BallotFile; privateResults?: boolean; orgByStaff?: boolean; id: string; email: string; answer: 'yes' | 'no' | 'none'; election: string; voters: number; methods: string; ended: string; org?: string; sector?: string; caseStudy?: boolean; feedback?: string; days: number; duplicateOf?: string; read?: boolean; account?: string; declinedFacts?: boolean; state?: 'draft' | 'finalized' | 'open' | 'archived' }; // no state means closed // account: id of the first reply from the same organization
+export type State = { items: Item[]; replies: Reply[] };
 
 const E = 'Email link';
 const seed = (): State => ({
@@ -37,13 +41,13 @@ const seed = (): State => ({
         { id: 'r2', email: 'devon@twa88.example', answer: 'yes', election: 'Shop Steward Election', voters: 168, methods: 'STAR', ended: 'Dec 15', org: 'Transit Workers Local 88', caseStudy: true, feedback: 'Members on older phones had trouble finding the submit button.', days: 6 },
         { id: 'r3', email: 'jules@mail.example', answer: 'yes', election: 'Where should we go in July??', voters: 11, methods: 'STAR', ended: 'Dec 17', days: 5 },
         { id: 'r4', email: 'treasurer@cedarvalley.example', answer: 'yes', election: 'Bylaw changes', voters: 230, methods: 'Approval', ended: 'Dec 18', org: 'Cedar Valley Co-op', caseStudy: false, days: 4, duplicateOf: 'Cedar Valley Food Co-op' },
-        { id: 'r5', email: 'sam@hoa.example', answer: 'no', election: 'HOA President', voters: 54, methods: 'Ranked Robin', ended: 'Dec 19', feedback: 'It worked well, but our board would rather not be named anywhere.', days: 3 },
-        { id: 'r6', email: 'priya@quillkit.example', answer: 'yes', election: 'Steering Committee', voters: 77, methods: 'STAR, Approval', ended: 'Dec 20', org: 'QuillKit', sector: 'Open source and tech', days: 1 },
-        { id: 'p1', email: 'li@northsidechess.example', answer: 'yes', election: 'Club Officers', voters: 39, methods: 'STAR', ended: 'Oct 4', org: 'Northside Chess League', sector: 'Club or community', days: 70, read: true },
-        { id: 'p2', email: 'info@forwardlakeshore.example', answer: 'yes', election: 'Endorsement Vote', voters: 1204, methods: 'STAR', ended: 'Oct 22', org: 'Forward Lakeshore', sector: 'Political', caseStudy: true, days: 55, read: true },
-        { id: 'p3', email: 'office@alder.example', answer: 'yes', election: 'Student Senate', voters: 860, methods: 'STAR-PR', ended: 'Nov 2', org: 'Alder College Student Government', sector: 'Education', days: 44, read: true, declinedFacts: true, caseStudy: false },
-        { id: 'p4', email: 'hey@lumenlab.example', answer: 'yes', election: 'Team name', voters: 24, methods: 'Approval', ended: 'Nov 9', org: 'Lumen Lab', sector: 'Business', days: 39, read: true },
-        { id: 'p5', email: 'kit@tenants.example', answer: 'yes', election: 'Organizing Committee', voters: 95, methods: 'STAR', ended: 'Nov 16', org: 'Eastgate Tenants Association', sector: 'Nonprofit', days: 33, read: true },
+        { id: 'r5', email: 'sam@hoa.example', answer: 'no', election: 'HOA President', voters: 54, methods: 'Ranked Robin', ended: 'Dec 19', feedback: 'It worked well, but our board would rather not be named anywhere.', declinedFacts: true, caseStudy: false, privateResults: true, days: 3 },
+        { id: 'r6', email: 'priya@quillkit.example', answer: 'yes', election: 'Steering Committee', voters: 77, methods: 'STAR, Approval', ended: 'Dec 20', org: 'QuillKit', sector: 'Open source', days: 1 },
+        { id: 'p1', email: 'li@northsidechess.example', answer: 'yes', election: 'Club Officers', voters: 39, methods: 'STAR', ended: 'Oct 4', org: 'Northside Chess League', sector: 'Club', days: 70, read: true },
+        { id: 'p2', email: 'info@forwardlakeshore.example', answer: 'yes', election: 'Endorsement Vote', voters: 1204, methods: 'STAR', ended: 'Oct 22', org: 'Forward Lakeshore', sector: 'Political', caseStudy: true, days: 55, read: true, log: [{ by: 'Ines', days: 31, what: ['Case study: yes'], note: 'Harriet said yes on our Nov 23 call.' }] },
+        { id: 'p3', email: 'office@alder.example', answer: 'yes', election: 'Student Senate', voters: 860, methods: 'STAR-PR', ended: 'Nov 2', org: 'Alder College Student Government', days: 44, read: true, declinedFacts: true, caseStudy: false },
+        { id: 'p4', email: 'hey@lumenlab.example', answer: 'yes', election: 'Team name', voters: 24, methods: 'Approval', ended: 'Nov 9', org: 'Lumen Lab', days: 39, read: true },
+        { id: 'p5', email: 'kit@tenants.example', answer: 'yes', election: 'Organizing Committee', voters: 95, methods: 'STAR', ended: 'Nov 16', org: 'Eastgate Tenants Association', days: 33, read: true },
         // later elections from organizations that already replied once
         { id: 'x1', account: 'p1', email: 'li@northsidechess.example', answer: 'yes', election: 'Team Captains 2027', voters: 31, methods: 'STAR', ended: 'Dec 21', org: 'Northside Chess League', days: 2 },
         { id: 'x2', account: 'p1', email: 'li@northsidechess.example', answer: 'yes', election: 'Tournament Dates', voters: 26, methods: 'Approval', ended: 'Nov 28', org: 'Northside Chess League', days: 24, read: true },
@@ -53,6 +57,8 @@ const seed = (): State => ({
         { id: 'n2', account: 'n1', email: 'rowan@mapleridge.example', answer: 'none', election: 'Spring Workday', voters: 19, methods: 'Approval', ended: 'Oct 30', days: 55 },
         { id: 'n3', email: 'casey@mail.example', answer: 'none', election: 'Best Pizza in Town', voters: 12, methods: 'Ranked Robin', ended: 'Dec 8', days: 16 },
         { id: 'n4', account: 'p5', email: 'kit@tenants.example', answer: 'none', election: 'Rent Strike Demands', voters: 121, methods: 'STAR-PR', ended: 'Dec 14', org: 'Eastgate Tenants Association', days: 10 },
+        // #1889: run somewhere other than BetterVoting, entered by staff
+        { id: 'o1', elsewhere: true, email: '', answer: 'none', election: 'Harbor Relief Board 2025', voters: 63, methods: 'STAR', ended: 'Nov 20, 2025', sourceUrl: 'https://example.com/harbor-relief', days: 15, log: [{ by: 'Robin', days: 15, what: ['Basic information: yes', 'Dataset: yes'], note: 'Sofia agreed on Dec 9. She will send the ballots.' }] },
         // not prospects: too few voters, or no end date
         { id: 'n5', email: 'pat@mail.example', answer: 'none', election: 'Testing this out', voters: 3, methods: 'STAR', ended: 'Dec 22', days: 2 },
         { id: 'n6', account: 'n3', email: 'casey@mail.example', answer: 'none', election: 'Suggestion Box', voters: 28, methods: 'Approval', ended: '', state: 'open', days: 12 },
@@ -94,6 +100,7 @@ const seed = (): State => ({
         { id: 'xq1', kind: 'quote', replyId: 'x1', by: E, days: 2, pending: { text: 'Second time around, nobody even needed the instructions.', name: 'Li Wen', org: 'Northside Chess League', logo: LOGOS.chess } },
         { id: 'xe2', kind: 'election', replyId: 'x2', by: E, days: 24, published: { electionTitle: 'Tournament Dates', voters: 26, methods: 'Approval', research: true } },
         { id: 'xe3', kind: 'election', replyId: 'x3', by: E, days: 22, published: { electionTitle: 'Platform Priorities', voters: 640, methods: 'STAR-PR', research: false } },
+        { id: 'oe1', kind: 'election', replyId: 'o1', by: 'Staff: Robin', days: 15, published: { electionTitle: 'Harbor Relief Board 2025', voters: 63, methods: 'STAR', research: true } },
         { id: 'd1', kind: 'quote', by: E, days: 30, denied: true, pending: { text: 'Buy cheap watches at my site', name: 'Best Deals' } },
     ],
 });
@@ -103,6 +110,17 @@ let history: State[] = [];
 const subs = new Set<() => void>();
 const set = (next: State, track = true) => { if (track) history.push(state); state = next; subs.forEach(f => f()); };
 const patch = (id: string, f: (i: Item) => Item) => set({ ...state, items: state.items.map(i => i.id === id ? f(i) : i) });
+
+export const getState = () => state;
+export const mutate = (f: (s: State) => State) => set(f(state));
+// What is on record for one election, for the dashboard's chips and the staff form alike
+export const consentsOf = (s: State, r: Reply): { basic: Consent; dataset: Consent; caseStudy: Consent } => {
+    const item = s.items.find(i => i.kind === 'election' && i.replyId === r.id);
+    const f = item && (item.pending ?? item.published);
+    const missing: Consent = r.declinedFacts ? 'no' : 'unanswered';
+    return { basic: f ? 'yes' : missing, dataset: !f ? missing : f.research === undefined ? 'unanswered' : f.research ? 'yes' : 'no', caseStudy: r.caseStudy === undefined ? 'unanswered' : r.caseStudy ? 'yes' : 'no' };
+};
+export const inDataset = (s: State, r: Reply) => consentsOf(s, r).dataset === 'yes' && (r.elsewhere ? (r.file?.maxBallots ?? 0) >= 10 : !r.state && !r.privateResults && r.voters >= 10);
 
 export const actions = {
     approve: (ids: string[]) => set({ ...state, items: state.items.map(i => ids.includes(i.id) && i.pending ? { ...i, published: i.pending, pending: undefined, denied: false } : i) }),

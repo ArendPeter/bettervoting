@@ -26,6 +26,7 @@ import NameMatchingTester from './components/NameMatchingTester'
 import StyleGuide from './components/StyleGuide'
 import PrototypeFollowup from './components/Prototype1888'
 import PrototypeDataset from './components/Prototype1888/Dataset'
+import PrototypeDashboard from './components/Prototype1890/Dashboard'
 import PrototypeQuotes from './components/Prototype1890/Quotes'
 import PrototypeLogos from './components/Prototype1890/Logos'
 import ScrollToTop from './hooks/scrollToTop'
@@ -67,7 +68,8 @@ const App = () => {
               <Route path='/upload_elections' element={<UploadElections />} />
                 <Route path='/upload-elections' element={<Redirect href='/upload_elections'/>} /> 
                 <Route path='/uploadelections' element={<Redirect href='/upload_elections'/>} /> 
-              {/* PROTOTYPE for issue #1888, never merge */}
+              {/* PROTOTYPE for issues #1888 to #1890, never merge */}
+              <Route path='/prototype/dashboard' element={<PrototypeDashboard />} />
               <Route path='/prototype/followup' element={<PrototypeFollowup />} />
               <Route path='/logos' element={<PrototypeLogos />} />
               <Route path='/quotes' element={<PrototypeQuotes />} />
